@@ -74,13 +74,16 @@ document.addEventListener('click', function (event) {
                 if (extMatch) ext = extMatch[1];
             }
 
-            const filename = `X/${username}_${tweetId}_${tweetTime}_${likeTime}_img_${index + 1}.${ext}`;
-            downloadTasks.push({ url: highResUrl, filename: filename });
+            downloadTasks.push({ url: highResUrl, ext: ext, index: index + 1 });
         });
 
-        // 将直接下载任务发给后台
+        // 将下载任务与推文元数据一起发送给后台进行自定义路径渲染
         chrome.runtime.sendMessage({
-            action: "downloadDirectly",
+            action: "downloadImages",
+            username: username,
+            tweetId: tweetId,
+            tweetTime: tweetTime,
+            likeTime: likeTime,
             tasks: downloadTasks
         });
 

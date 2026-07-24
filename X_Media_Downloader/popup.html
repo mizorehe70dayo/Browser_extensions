@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X Media Downloader 配置</title>
+    <link rel="stylesheet" href="popup.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo-area">
+                <svg class="logo-icon" viewBox="0 0 24 24" width="24" height="24">
+                    <path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                </svg>
+                <h1>X Media Downloader</h1>
+            </div>
+            <div class="subtitle">自定义您的下载路径与命名规则</div>
+        </header>
+
+        <main>
+            <!-- 存储文件夹 -->
+            <div class="form-group">
+                <div class="label-wrapper">
+                    <label for="folder">存储文件夹</label>
+                    <span class="tooltip" data-tooltip="支持使用下方占位符，例如: X/{username}">?</span>
+                </div>
+                <input type="text" id="folder" placeholder="例如: X" autocomplete="off" spellcheck="false">
+                <p class="help-text">注：相对于浏览器默认的下载目录 (Downloads)。支持使用子目录，以 <code>/</code> 分隔。</p>
+            </div>
+
+            <!-- 文件名模板 -->
+            <div class="form-group">
+                <label for="filenamePattern">文件名模板</label>
+                <input type="text" id="filenamePattern" placeholder="例如: {username}_{tweetId}_{index}" autocomplete="off" spellcheck="false">
+                <p class="help-text">注：最终文件名会自动追加文件后缀（如 <code>.jpg</code>、<code>.mp4</code>）。</p>
+            </div>
+
+            <!-- 可用占位符 -->
+            <div class="placeholders-section">
+                <h3>可用占位符 <span class="action-tip">点击插入到当前输入框</span></h3>
+                <div class="badge-grid">
+                    <button type="button" class="badge-btn" data-tag="{username}" title="作者的用户名，例如 elonmusk">
+                        <span class="tag-name">{username}</span>
+                        <span class="tag-desc">作者用户名</span>
+                    </button>
+                    <button type="button" class="badge-btn" data-tag="{tweetId}" title="推文的唯一数字ID">
+                        <span class="tag-name">{tweetId}</span>
+                        <span class="tag-desc">推文 ID</span>
+                    </button>
+                    <button type="button" class="badge-btn" data-tag="{tweetTime}" title="推文发布时间，例如 2026-07-24T09-00-00Z">
+                        <span class="tag-name">{tweetTime}</span>
+                        <span class="tag-desc">推文时间</span>
+                    </button>
+                    <button type="button" class="badge-btn" data-tag="{likeTime}" title="您点赞的本地时间，例如 2026-07-24T17-08-13">
+                        <span class="tag-name">{likeTime}</span>
+                        <span class="tag-desc">点赞时间</span>
+                    </button>
+                    <button type="button" class="badge-btn" data-tag="{mediaType}" title="媒体类型，值为 img / video / gif">
+                        <span class="tag-name">{mediaType}</span>
+                        <span class="tag-desc">媒体类型</span>
+                    </button>
+                    <button type="button" class="badge-btn" data-tag="{index}" title="推文中的第几个媒体，从1开始">
+                        <span class="tag-name">{index}</span>
+                        <span class="tag-desc">媒体序号</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 实时预览 -->
+            <div class="preview-section">
+                <h3>实时下载路径预览</h3>
+                <div class="preview-card">
+                    <div class="preview-root">Downloads/</div>
+                    <div id="previewPath" class="preview-path">X/elonmusk_18160123456789_2026-07-24T09-00-00Z_img_1.jpg</div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <button id="resetBtn" class="btn btn-secondary">恢复默认</button>
+            <button id="saveBtn" class="btn btn-primary">保存设置</button>
+        </footer>
+    </div>
+
+    <!-- 弹窗通知 -->
+    <div id="toast" class="toast">设置已成功保存！</div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

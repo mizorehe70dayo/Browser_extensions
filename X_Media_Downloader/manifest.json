@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "X (Twitter) 媒体一键下载器",
-  "version": "1.1",
-  "description": "点赞推文时，自动提取并下载推文的高清图片/视频到默认下载目录下的 X 文件夹中。",
+  "version": "1.2",
+  "description": "点赞推文时，自动提取并下载推文的高清图片/视频到自定义的下载目录和命名规则中。",
   "permissions": [
-    "downloads"
+    "downloads",
+    "storage"
   ],
   "host_permissions": [
     "*://*.x.com/*",
@@ -23,5 +24,8 @@
       ],
       "js": ["content.js"]
     }
-  ]
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
 }
