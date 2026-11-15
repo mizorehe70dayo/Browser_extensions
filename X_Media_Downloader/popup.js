@@ -1,6 +1,7 @@
 // Default Settings
 const DEFAULT_FOLDER = "X";
 const DEFAULT_PATTERN = "{username}_{tweetId}_{tweetTime}_{likeTime}_{mediaType}_{index}";
+const DEFAULT_ZOOM_AREA_RATIO = 50;
 
 // Sample metadata for live preview
 const PREVIEW_METADATA = {
@@ -19,25 +20,69 @@ let lastFocusedInput = null;
 document.addEventListener("DOMContentLoaded", () => {
     const folderInput = document.getElementById("folder");
     const patternInput = document.getElementById("filenamePattern");
+    const imageHoverZoomEnabledInput = document.getElementById("imageHoverZoomEnabled");
+    const imageHoverZoomDelayInput = document.getElementById("imageHoverZoomDelay");
+    const imageHoverZoomAreaRatioInput = document.getElementById("imageHoverZoomAreaRatio");
+    const imageHoverZoomAreaRatioVal = document.getElementById("imageHoverZoomAreaRatioVal");
+    const zoomAreaVisualInner = document.getElementById("zoomAreaVisualInner");
+    const zoomAreaVisualLabelInner = document.getElementById("zoomAreaVisualLabelInner");
+    const hoverEnabledInput = document.getElementById("hoverPreviewEnabled");
+    const hoverDelayInput = document.getElementById("hoverPreviewDelay");
     const previewPath = document.getElementById("previewPath");
     const saveBtn = document.getElementById("saveBtn");
     const resetBtn = document.getElementById("resetBtn");
     const toast = document.getElementById("toast");
+
+    function updateAreaRatioUI(val) {
+        const num = Math.max(10, Math.min(100, Number(val) || DEFAULT_ZOOM_AREA_RATIO));
+        if (imageHoverZoomAreaRatioVal) {
+            imageHoverZoomAreaRatioVal.textContent = `${num}%`;
+        }
+        if (zoomAreaVisualInner) {
+            zoomAreaVisualInner.style.width = `${num}%`;
+            zoomAreaVisualInner.style.height = `${num}%`;
+        }
+        if (zoomAreaVisualLabelInner) {
+            zoomAreaVisualLabelInner.textContent = num >= 100 ? "全图 100%" : `中心 ${num}%`;
+        }
+    }
 
     // Keep track of which input is focused
     folderInput.addEventListener("focus", () => lastFocusedInput = folderInput);
     patternInput.addEventListener("focus", () => lastFocusedInput = patternInput);
 
     // Initialize inputs by loading settings
-    chrome.storage.local.get(["folder", "filenamePattern"], (result) => {
+    chrome.storage.local.get([
+        "folder", 
+        "filenamePattern", 
+        "imageHoverZoomEnabled",
+        "imageHoverZoomDelay",
+        "imageHoverZoomAreaRatio",
+        "hoverPreviewEnabled", 
+        "hoverPreviewDelay"
+    ], (result) => {
         folderInput.value = result.folder !== undefined ? result.folder : DEFAULT_FOLDER;
         patternInput.value = result.filenamePattern !== undefined ? result.filenamePattern : DEFAULT_PATTERN;
+        imageHoverZoomEnabledInput.checked = result.imageHoverZoomEnabled !== undefined ? result.imageHoverZoomEnabled : true;
+        imageHoverZoomDelayInput.value = result.imageHoverZoomDelay !== undefined ? result.imageHoverZoomDelay : 150;
+        
+        const areaRatio = result.imageHoverZoomAreaRatio !== undefined ? Number(result.imageHoverZoomAreaRatio) : DEFAULT_ZOOM_AREA_RATIO;
+        imageHoverZoomAreaRatioInput.value = areaRatio;
+        updateAreaRatioUI(areaRatio);
+
+        hoverEnabledInput.checked = result.hoverPreviewEnabled !== undefined ? result.hoverPreviewEnabled : true;
+        hoverDelayInput.value = result.hoverPreviewDelay !== undefined ? result.hoverPreviewDelay : 250;
         updatePreview();
     });
 
     // Update preview when input changes
     folderInput.addEventListener("input", updatePreview);
     patternInput.addEventListener("input", updatePreview);
+
+    // Update area ratio slider UI on input
+    imageHoverZoomAreaRatioInput.addEventListener("input", (e) => {
+        updateAreaRatioUI(e.target.value);
+    });
 
     // Click placeholders to insert into inputs
     const badges = document.querySelectorAll(".badge-btn");
@@ -57,10 +102,20 @@ document.addEventListener("DOMContentLoaded", () => {
     saveBtn.addEventListener("click", () => {
         const folder = folderInput.value.trim();
         const pattern = patternInput.value.trim();
+        const imageHoverZoomEnabled = imageHoverZoomEnabledInput.checked;
+        const imageHoverZoomDelay = Number(imageHoverZoomDelayInput.value) || 150;
+        const imageHoverZoomAreaRatio = Number(imageHoverZoomAreaRatioInput.value) || DEFAULT_ZOOM_AREA_RATIO;
+        const hoverEnabled = hoverEnabledInput.checked;
+        const hoverDelay = Number(hoverDelayInput.value) || 250;
 
         chrome.storage.local.set({
             folder: folder,
-            filenamePattern: pattern
+            filenamePattern: pattern,
+            imageHoverZoomEnabled: imageHoverZoomEnabled,
+            imageHoverZoomDelay: imageHoverZoomDelay,
+            imageHoverZoomAreaRatio: imageHoverZoomAreaRatio,
+            hoverPreviewEnabled: hoverEnabled,
+            hoverPreviewDelay: hoverDelay
         }, () => {
             showToast("设置已成功保存！");
         });
@@ -70,11 +125,22 @@ document.addEventListener("DOMContentLoaded", () => {
     resetBtn.addEventListener("click", () => {
         folderInput.value = DEFAULT_FOLDER;
         patternInput.value = DEFAULT_PATTERN;
+        imageHoverZoomEnabledInput.checked = true;
+        imageHoverZoomDelayInput.value = 150;
+        imageHoverZoomAreaRatioInput.value = DEFAULT_ZOOM_AREA_RATIO;
+        updateAreaRatioUI(DEFAULT_ZOOM_AREA_RATIO);
+        hoverEnabledInput.checked = true;
+        hoverDelayInput.value = 250;
         updatePreview();
         
         chrome.storage.local.set({
             folder: DEFAULT_FOLDER,
-            filenamePattern: DEFAULT_PATTERN
+            filenamePattern: DEFAULT_PATTERN,
+            imageHoverZoomEnabled: true,
+            imageHoverZoomDelay: 150,
+            imageHoverZoomAreaRatio: DEFAULT_ZOOM_AREA_RATIO,
+            hoverPreviewEnabled: true,
+            hoverPreviewDelay: 250
         }, () => {
             showToast("已重置为默认设置");
         });
@@ -177,3 +243,4 @@ function formatDownloadPath(folderPattern, filePattern, metadata) {
         return `${filename}.${ext}`;
     }
 }
+

@@ -78,6 +78,74 @@
                     <div id="previewPath" class="preview-path">X/elonmusk_18160123456789_2026-07-24T09-00-00Z_img_1.jpg</div>
                 </div>
             </div>
+
+            <div class="section-divider"></div>
+
+            <!-- 推文图片悬浮放大原图设置 (新增) -->
+            <div class="form-group">
+                <div class="switch-label-wrapper">
+                    <label for="imageHoverZoomEnabled">推文图片悬浮放大原图</label>
+                    <label class="switch">
+                        <input type="checkbox" id="imageHoverZoomEnabled" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <p class="help-text">鼠标悬停在推文缩略图上时，在旁边以大尺寸浮动渲染高清原图，突破推特默认推文宽度限制。</p>
+            </div>
+
+            <div class="form-group" id="imageHoverZoomSubSettings">
+                <div class="label-wrapper">
+                    <label for="imageHoverZoomDelay">图片放大触发延时 (毫秒)</label>
+                    <span class="tooltip" data-tooltip="推荐 100~200 毫秒，反应迅速且避免鼠标快速滑动误触">?</span>
+                </div>
+                <input type="number" id="imageHoverZoomDelay" min="50" max="800" step="50" value="150">
+                <p class="help-text">鼠标在推文图片上停留超过此毫秒后自动弹出放大原图。</p>
+            </div>
+
+            <div class="form-group" id="imageHoverZoomAreaSettings">
+                <div class="label-wrapper">
+                    <label for="imageHoverZoomAreaRatio">触发有效区域 (中心扩散比例)</label>
+                    <span class="tooltip" data-tooltip="以图片中心向外扩散的有效触发范围。默认50%，设为100%时整张图片（含边缘）均可触发">?</span>
+                </div>
+                <div class="range-container">
+                    <div class="range-wrapper">
+                        <input type="range" id="imageHoverZoomAreaRatio" min="10" max="100" step="5" value="50">
+                        <span id="imageHoverZoomAreaRatioVal" class="range-val">50%</span>
+                    </div>
+                    <div class="zoom-area-visual-box">
+                        <div class="zoom-area-visual-outer">
+                            <span class="zoom-area-visual-label-outer">整张图片</span>
+                            <div id="zoomAreaVisualInner" class="zoom-area-visual-inner">
+                                <span id="zoomAreaVisualLabelInner" class="zoom-area-visual-label-inner">中心 50%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <p class="help-text">以图片中心为原点向外扩散。设置较小比例可彻底防止鼠标滑过边缘时误触发；设为 <strong>100%</strong> 时悬浮至边缘每一个像素点都会触发。</p>
+            </div>
+
+            <div class="section-divider"></div>
+
+            <!-- 主页悬浮媒体预览功能设置 -->
+            <div class="form-group">
+                <div class="switch-label-wrapper">
+                    <label for="hoverPreviewEnabled">悬浮头像预览相册</label>
+                    <label class="switch">
+                        <input type="checkbox" id="hoverPreviewEnabled" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <p class="help-text">在推文悬浮作者头像时，在头像附近浮动弹出该用户的媒体相册子窗口。</p>
+            </div>
+
+            <div class="form-group" id="hoverSubSettings">
+                <div class="label-wrapper">
+                    <label for="hoverPreviewDelay">头像悬浮延时 (毫秒)</label>
+                    <span class="tooltip" data-tooltip="推荐 200~350 毫秒，避免鼠标快速划过误触发">?</span>
+                </div>
+                <input type="number" id="hoverPreviewDelay" min="50" max="1000" step="50" value="250">
+                <p class="help-text">鼠标在作者头像上停留超过此毫秒数后才触发弹出浮动相册。</p>
+            </div>
         </main>
 
         <footer>

@@ -1,0 +1,15 @@
+import "./agentmore/route.js";
+import "./doubao/route.js";
+
+export const contentFiles = ["src/providers/agentmore/route.js", "src/providers/doubao/route.js", "src/content.js"];
+export function resolveSource(url) {
+  for (const route of Object.values(globalThis.AIContextProviderRoutes)) {
+    const source = route.parseUrl(url);
+    if (source) return source;
+  }
+  return null;
+}
+export function isSupportedOrigin(value) {
+  try { return Object.values(globalThis.AIContextProviderRoutes).some(route => route.origin === new URL(value).origin); }
+  catch { return false; }
+}

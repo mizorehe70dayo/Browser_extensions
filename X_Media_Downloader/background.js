@@ -158,5 +158,75 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             .catch(err => {
                 console.error("API 解析视频时发生错误:", err);
             });
+    } else if (request.action === 'open_preview_popup') {
+        const bounds = request.bounds || {};
+        const left = bounds.left || 100;
+        const top = bounds.top || 100;
+        const width = bounds.width || 680;
+        const height = bounds.height || 750;
+
+        if (previewWindowId) {
+            chrome.windows.get(previewWindowId, (win) => {
+                if (!chrome.runtime.lastError && win) {
+                    if (previewTabId) {
+                        chrome.tabs.update(previewTabId, { url: request.url });
+                    }
+                    chrome.windows.update(previewWindowId, {
+                        left: Math.round(left),
+                        top: Math.round(top),
+                        width: Math.round(width),
+                        height: Math.round(height)
+                    });
+                    return;
+                }
+                createNewPreviewWindow(request.url, left, top, width, height);
+            });
+        } else {
+            createNewPreviewWindow(request.url, left, top, width, height);
+        }
+    } else if (request.action === 'close_preview_popup') {
+        if (previewWindowId) {
+            chrome.windows.get(previewWindowId, (win) => {
+                // 如果用户当前正在该子窗口内部操作(具有焦点)，则不强制关闭
+                if (!chrome.runtime.lastError && win && !win.focused) {
+                    chrome.windows.remove(previewWindowId, () => {
+                        previewWindowId = null;
+                        previewTabId = null;
+                    });
+                }
+            });
+        }
+    }
+});
+
+// ==========================================================
+// 独立子窗口 (Popup) 生命周期管理
+// ==========================================================
+let previewWindowId = null;
+let previewTabId = null;
+
+function createNewPreviewWindow(url, left, top, width, height) {
+    chrome.windows.create({
+        url: url,
+        type: 'popup',
+        left: Math.round(left),
+        top: Math.round(top),
+        width: Math.round(width),
+        height: Math.round(height),
+        focused: true
+    }, (win) => {
+        if (chrome.runtime.lastError || !win) {
+            console.error('[XMD] 创建预览小窗口失败:', chrome.runtime.lastError);
+            return;
+        }
+        previewWindowId = win.id;
+        previewTabId = win.tabs && win.tabs[0] ? win.tabs[0].id : null;
+    });
+}
+
+chrome.windows.onRemoved.addListener((windowId) => {
+    if (windowId === previewWindowId) {
+        previewWindowId = null;
+        previewTabId = null;
     }
 });

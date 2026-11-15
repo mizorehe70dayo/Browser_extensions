@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "X (Twitter) 媒体一键下载器",
-  "version": "1.2",
-  "description": "点赞推文时，自动提取并下载推文的高清图片/视频到自定义的下载目录和命名规则中。",
+  "version": "1.5",
+  "description": "点赞推文自动下载媒体；支持鼠标悬浮推文图片原图放大预览；支持悬浮作者头像浮动预览相册。",
   "permissions": [
     "downloads",
-    "storage"
+    "storage",
+    "declarativeNetRequest"
   ],
   "host_permissions": [
     "*://*.x.com/*",
@@ -13,6 +14,15 @@
     "*://*.twimg.com/*",
     "*://*.vxtwitter.com/*"
   ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_1",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -22,7 +32,8 @@
         "*://*.x.com/*",
         "*://*.twitter.com/*"
       ],
-      "js": ["content.js"]
+      "js": ["content.js"],
+      "css": ["content.css"]
     }
   ],
   "action": {
