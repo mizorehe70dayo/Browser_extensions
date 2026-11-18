@@ -1,18 +1,33 @@
 # AI Context Exporter · 对话记忆导出
 
-Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**和 **豆包 `/thread/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
+Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**、**豆包 `/thread/<分享ID>` 分享页**及 **DeepSeek `/share/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
 
 ## 安装与使用
 
 1. 在 Chrome 打开 `chrome://extensions`，或在 Edge 打开 `edge://extensions`。
 2. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择 **`E:\Browser_extensions\AI-Context-Exporter`**（包含 `manifest.json` 的这一层）。无需 npm 安装或构建。
-3. 在 AgentMore 或豆包会话中选择需要迁移的消息，生成分享链接并打开。
+3. 在 AgentMore、豆包或 DeepSeek 会话中选择需要迁移的消息，生成分享链接并打开。
 4. 点击浏览器扩展图标，开启「启用分享页导出」。页面右下角会出现「导出对话」。已打开的页面一般无需刷新；扩展更新后如无法连接，刷新一次。
 5. 点击右下角按钮，按需开启思考内容、工具记录，再点击「导出并下载」。默认直接保存 `.md` 文件到浏览器下载位置，无需选择格式。
 
 开关默认关闭，启用状态保留并应用于所有受支持页面；关闭后移除浮动界面。AgentMore 需要完整的 `/shareDetail/<agent_id>/<chat_id>?share_conversation_id=<24位ID>` 链接，其会话页面本身、群聊分享、通用聊天分享和缺少 `share_conversation_id` 的短链接暂不支持。豆包使用 `https://www.doubao.com/thread/<分享ID>` 链接。
 
-扩展当前版本为 **0.2.1**。更新后请在扩展管理页重新加载，并刷新分享页；从旧版首次升级豆包支持时，需允许新增的 `www.doubao.com` 站点访问权限。
+扩展当前版本为 **0.3.0**。更新后请在扩展管理页重新加载，并刷新分享页；首次升级新平台支持时，需允许对应站点的访问权限（豆包 `www.doubao.com`，DeepSeek `chat.deepseek.com`）。
+
+## DeepSeek 的数据获取与字段处理
+
+DeepSeek 平台代码独立位于 `src/providers/deepseek/`，支持 `https://chat.deepseek.com/share/<分享ID>`，导出文件名前缀为 `DeepSeek_`。
+
+- 匿名 GET `/api/v0/share/content?share_id=<ID>`，带 `x-client-version: 2.8.0`、`x-client-platform: web` 和 `x-client-locale: zh_CN`；不读取 Cookie 或 Authorization，不抓取 HTML 的截断预览。
+- 同时检查 `code` 和 `data.biz_code`，从 `data.biz_data.messages[].fragments` 读取内容。消息本身的空 `content` 不用于替代正文。
+- `REQUEST` / `RESPONSE` 保留为正文，`THINK` 跟随思考开关，`TOOL_*` 跟随工具记录开关。`TOOL_OPEN` 的 `result` / `reference` 独立保留，不依赖其可能缺失的 `content`。未知片段保留原始结构。
+- 正文的 `[reference:N]` 按该正文片段的 `references[N]`，在同一消息内匹配工具片段 ID / 类型，解析网页 URL、标题及摘要。引用来源独立于工具开关保留，不能解析时保留原始引用并说明；不额外请求这些网页。
+- 按 `parent_id` 还原父先子后的消息顺序，同级保持来源顺序，不按可能有毫秒逆序的时间戳排序。分支不合并，逐条写出消息 ID 与父消息 ID；缺失父消息不补造，重复 ID 或循环关系会停止导出。
+- `inserted_at` 的浮点 Unix 秒转为 UTC ISO 时间（毫秒精度）。接口未提供分享生成日期、会话创建日期或更新时间时，不猜测补全。
+- `model_type` 单独标注为平台模型类型，`default` 不映射成具体模型名；仅记录非空消息 `model`。保留检索开关、思考开关、会话模式、消息状态和逐条 `accumulated_token_usage`，不把累计字段相加为总 Token 用量。
+- 响应无分页字段不能证明所有超长分享都没有截断；导出范围为接口返回的分享快照。未完成消息会说明。遇到限流、访问验证、业务错误或正文结构变化时停止并显示错误，不自动重试或切换登录态接口。
+
+适配基于用户提供的分析资料和 2026-11-16 读取的公开分享接口字段编写。按用户要求，未运行适配测试；扩展实际加载和下载流程由用户手动验证。
 
 ## 豆包的数据获取与字段处理
 
@@ -33,7 +48,7 @@ Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 
 ### Markdown：交给其他 AI 阅读
 
 - 文件头记录平台、分享链接、导出时间、首末条已分享消息的时间、模型、Agent、会话 ID 和消息数量。
-- AgentMore 保持接口顺序，豆包按原会话序号排列。保留正文中的 Markdown、代码块与表格，不自动摘要或改写；流式加载中同一消息的更新只保留最新快照。
+- AgentMore 保持接口顺序，豆包按原会话序号排列，DeepSeek 按父消息关系排列。保留正文中的 Markdown、代码块与表格，不自动摘要或改写；流式加载中同一消息的更新只保留最新快照。
 - AgentMore 的 `create_time` / `update_time` 没有时区，保留原值并明确说明。首条已分享消息的时间不能当成完整会话的创建时间；导出时间使用带 `Z` 的 UTC ISO 时间。
 - 区分界面选择的模型（如 `glm-5.3`）和输出内部模型标识（如 `moe_53`）；不把 `workspace` / `ping_package` 等空事件误当作模型回答。
 - 默认省略思考和工具记录，可分别开启。附件与引用保留链接和描述数据，不下载二进制文件；未知块以代码围栏原样保留。
@@ -60,6 +75,10 @@ src/providers/doubao/
   request.js                    匿名读取分享 HTML 主文档
   extract.js                    HTML 实体、多层 JSON、流式 loader 载荷提取
   normalize.js                  豆包快照 → 统一会话结构
+src/providers/deepseek/
+  route.js                      /share/<分享ID> 路由识别
+  request.js                    公开 share/content 接口与双层业务状态检查
+  normalize.js                  消息树、fragments、工具与正文引用 → 统一会话结构
 src/core/
   export.js                     通用 Markdown 格式化
   md5.js                        站点公开请求协议所需的本地 MD5 实现
@@ -75,7 +94,7 @@ AgentMore 接口：`GET https://agentmore.chatglm.cn/chatglm/agent-api/share/con
 
 已检查分享页公开前端的请求头生成逻辑：直接请求接口会返回 `40001`，需带 `X-Timestamp`、`X-Nonce`、`X-Sign` 等头。扩展在本地按相同协议生成签名，通过后台服务工作线程请求固定的分享接口；不监听全部网络、不需要打开开发者工具、不读取 Cookie 或登录 Token、不改写站点请求。
 
-- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*` 和 `https://www.doubao.com/*`，分别用于后台读取 AgentMore 分享接口和豆包分享文档。
+- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*`、`https://www.doubao.com/*` 和 `https://chat.deepseek.com/*`，用于后台读取对应平台的公开分享数据。
 - `storage` 仅保存启用状态，不保存对话。
 - `scripting` 用于为安装前已打开的支持页面补注入浮动面板；`activeTab` 用于点击扩展时识别当前页面。
 - 来源数据只在内存中处理，通过 Blob 生成本地 Markdown 文件，不上传至任何其他 AI、服务器或统计服务。

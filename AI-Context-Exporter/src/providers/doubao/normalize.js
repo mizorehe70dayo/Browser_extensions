@@ -152,7 +152,7 @@ export function normalizeDoubao(payload, source, exportedAt = new Date().toISOSt
   const titleSource = title === info.share_name ? "share_info" : "generated";
   const { name, bot_id, bot_type } = info.bot ?? {};
   return {
-    schemaVersion: "1.0.0", exporter: { name: "AI Context Exporter", version: "0.2.1" }, exportedAt,
+    schemaVersion: "1.0.0", exporter: { name: "AI Context Exporter", version: "0.3.0" }, exportedAt,
     source: { ...source, extraction: payload.extraction, canonicalUrl: (payload.loaderPayloads ?? []).at(-1)?.canonicalUrl ?? null },
     conversation: {
       title, titleSource, firstPromptPreview: messages.find(m => m.role === "user")?.blocks.find(b => b.kind === "text")?.text?.slice(0, 160) ?? null,

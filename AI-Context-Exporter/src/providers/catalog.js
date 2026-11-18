@@ -1,7 +1,8 @@
 import "./agentmore/route.js";
 import "./doubao/route.js";
+import "./deepseek/route.js";
 
-export const contentFiles = ["src/providers/agentmore/route.js", "src/providers/doubao/route.js", "src/content.js"];
+export const contentFiles = ["src/providers/agentmore/route.js", "src/providers/doubao/route.js", "src/providers/deepseek/route.js", "src/content.js"];
 export function resolveSource(url) {
   for (const route of Object.values(globalThis.AIContextProviderRoutes)) {
     const source = route.parseUrl(url);

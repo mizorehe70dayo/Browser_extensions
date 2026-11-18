@@ -57,7 +57,8 @@ export function exportMarkdown(document, settings = {}) {
     ...(c.modelNote ? [`- 模型说明：${line(c.modelNote)}`] : []),
     `- Agent：${line(c.agent?.name)}`,
     `- 会话 ID：${c.conversationIds.map(line).join("、") || "未提供"}`,
-    `- 内容范围：分享快照，共 ${c.turnCount} 轮、${c.messageCount} 条消息；${c.order === "index_in_conv" ? "按原会话序号排列" : c.order === "document_order" ? "保持文档顺序" : "保持接口顺序"}。`,
+    ...(c.details ?? []).map(detail => `- ${line(detail.label)}：${line(detail.value)}`),
+    `- 内容范围：分享快照，共 ${c.turnCount} 轮、${c.messageCount} 条消息；${c.order === "parent_id" ? "按父消息关系排列" : c.order === "index_in_conv" ? "按原会话序号排列" : c.order === "document_order" ? "保持文档顺序" : "保持接口顺序"}。`,
     `- 导出选项：思考内容${options.includeThinking ? "包含" : "省略"}；工具记录${options.includeTools ? "包含" : "省略"}；附件与未知内容保留。`, "",
     ...document.warnings.map(w => `> ${line(w)}`), "", "---", ""
   ];
@@ -67,6 +68,7 @@ export function exportMarkdown(document, settings = {}) {
     output.push(`## ${index + 1}. ${roles[message.role] || line(message.role)} · 第 ${message.turn} 轮${message.sourceIndex != null ? ` · 原序号 ${line(message.sourceIndex)}` : ""}`, "",
       `时间：${line(message.createdAt)}${message.selectedModel ? ` · ${line(c.selectedModelLabel || "选择模型")}：${line(message.selectedModel)}` : ""}${message.reasoningEffort != null ? ` · 推理强度：${line(message.reasoningEffort)}` : ""}`, "");
     if (message.reportedModelNames?.length) output.push(`消息报告模型：${message.reportedModelNames.map(line).join("、")}`, "");
+    if (message.details?.length) output.push(...message.details.map(detail => `- ${line(detail.label)}：${line(detail.value)}`), "");
     if (message.status && message.status !== "finish") output.push(`回复状态：${line(message.status)}`, "");
     output.push(blocks.length ? blocks.map(renderBlock).join("\n\n") : "（当前导出选项下无可见内容）", "", "---", "");
   });

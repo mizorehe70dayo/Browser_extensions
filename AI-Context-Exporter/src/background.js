@@ -18,7 +18,7 @@ async function exportConversation(message, sender) {
   const current = resolveProvider(tab.url), requested = resolveProvider(message.url), from = resolveProvider(sender.url);
   // Resolve all endpoints inside provider code. Never accept an arbitrary fetch URL.
   if (!current || !requested || !from || current.source.shareUrl !== requested.source.shareUrl || current.source.shareUrl !== from.source.shareUrl) {
-    throw new Error("页面已切换或链接不受支持，请在 AgentMore 或豆包分享页重新导出。");
+    throw new Error("页面已切换或链接不受支持，请在 AgentMore、豆包或 DeepSeek 分享页重新导出。");
   }
   const raw = await current.provider.fetch(current.source);
   const document = current.provider.normalize(raw, current.source);

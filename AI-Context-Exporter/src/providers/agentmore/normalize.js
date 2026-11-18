@@ -77,7 +77,7 @@ export function normalizeAgentMore(payload, source, exportedAt = new Date().toIS
   const totals = {};
   for (const message of messages) for (const block of message.blocks) totals[block.kind] = (totals[block.kind] || 0) + 1;
   return {
-    schemaVersion: "1.0.0", exporter: { name: "AI Context Exporter", version: "0.2.1" },
+    schemaVersion: "1.0.0", exporter: { name: "AI Context Exporter", version: "0.3.0" },
     exportedAt, source: { provider: "agentmore", platform: "智谱 AgentMore", ...source },
     conversation: {
       title, titleSource: result.title || result.conversation_title ? "api" : "generated", firstPromptPreview: firstText?.slice(0, 160) ?? null,

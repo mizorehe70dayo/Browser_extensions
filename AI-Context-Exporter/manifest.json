@@ -1,16 +1,16 @@
 {
   "manifest_version": 3,
   "name": "AI Context Exporter · 对话记忆导出",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minimum_chrome_version": "110",
-  "description": "从智谱 AgentMore、豆包分享页导出可迁移的 Markdown 对话记录。",
+  "description": "从智谱 AgentMore、豆包、DeepSeek 分享页导出可迁移的 Markdown 对话记录。",
   "permissions": ["storage", "scripting", "activeTab"],
-  "host_permissions": ["https://agentmore.chatglm.cn/*", "https://www.doubao.com/*"],
+  "host_permissions": ["https://agentmore.chatglm.cn/*", "https://www.doubao.com/*", "https://chat.deepseek.com/*"],
   "background": { "service_worker": "src/background.js", "type": "module" },
   "action": { "default_popup": "popup.html", "default_title": "AI 对话记忆导出" },
   "content_scripts": [{
-    "matches": ["https://agentmore.chatglm.cn/*", "https://www.doubao.com/*"],
-    "js": ["src/providers/agentmore/route.js", "src/providers/doubao/route.js", "src/content.js"],
+    "matches": ["https://agentmore.chatglm.cn/*", "https://www.doubao.com/*", "https://chat.deepseek.com/*"],
+    "js": ["src/providers/agentmore/route.js", "src/providers/doubao/route.js", "src/providers/deepseek/route.js", "src/content.js"],
     "run_at": "document_idle"
   }],
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'" }

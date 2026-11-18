@@ -10,7 +10,8 @@ function describe() {
   if (source) return `已启用。当前${source.platform}分享页右下角已显示「导出对话」。`;
   if (currentTab?.url?.startsWith("https://agentmore.chatglm.cn/shareDetail/")) return "已启用。此链接暂不支持，请使用包含 share_conversation_id 的单聊分享链接。";
   if (currentTab?.url?.startsWith("https://www.doubao.com/")) return "已启用。请打开豆包 /thread/<分享ID> 链接。";
-  return "已启用。请打开 AgentMore 单聊分享链接或豆包分享链接。";
+  if (currentTab?.url?.startsWith("https://chat.deepseek.com/")) return "已启用。请打开 DeepSeek /share/<分享ID> 链接。";
+  return "已启用。请打开 AgentMore、豆包或 DeepSeek 的分享链接。";
 }
 async function notifyTab() {
   if (!currentTab?.id || !isSupportedOrigin(currentTab.url)) return;
