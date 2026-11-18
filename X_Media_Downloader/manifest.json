@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "X (Twitter) 媒体一键下载器",
-  "version": "1.5",
-  "description": "点赞推文自动下载媒体；支持鼠标悬浮推文图片原图放大预览；支持悬浮作者头像浮动预览相册。",
+  "version": "1.6",
+  "minimum_chrome_version": "111",
+  "description": "点赞推文自动直连下载原图、视频及动图，无需第三方解析；支持悬浮图片及作者相册预览。",
   "permissions": [
     "downloads",
     "storage",
@@ -11,8 +12,7 @@
   "host_permissions": [
     "*://*.x.com/*",
     "*://*.twitter.com/*",
-    "*://*.twimg.com/*",
-    "*://*.vxtwitter.com/*"
+    "*://*.twimg.com/*"
   ],
   "declarative_net_request": {
     "rule_resources": [
@@ -28,11 +28,17 @@
   },
   "content_scripts": [
     {
+      "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
+      "js": ["media.js", "page-media.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
       "matches": [
         "*://*.x.com/*",
         "*://*.twitter.com/*"
       ],
-      "js": ["content.js"],
+      "js": ["media.js", "media-client.js", "content.js"],
       "css": ["content.css"]
     }
   ],
