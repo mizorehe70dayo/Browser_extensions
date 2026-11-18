@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Threads 图片下载助手",
-  "version": "1.0",
-  "description": "在Threads点赞自动提取并批量下载图片到专属文件夹",
+  "version": "1.2",
+  "description": "在Threads点赞自动提取并批量下载图片和视频到专属文件夹",
   "permissions": [
     "downloads"
   ],
   "host_permissions": [
     "https://*.threads.net/*",
+    "https://*.threads.com/*",
     "https://*.fbcdn.net/*",
     "https://*.instagram.com/*",
     "https://*.cdninstagram.com/*"
@@ -23,7 +24,18 @@
         "https://*.threads.com/*",
         "https://threads.com/*"
       ],
-      "js": ["content.js"]
+      "js": ["media.js", "page-media.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.threads.net/*",
+        "https://threads.net/*",
+        "https://*.threads.com/*",
+        "https://threads.com/*"
+      ],
+      "js": ["media.js", "content.js"]
     }
   ]
 }
