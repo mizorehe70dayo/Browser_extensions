@@ -26,7 +26,7 @@
     // ==========================================================
     // 1. 点赞下载推文媒体核心逻辑 (保留原功能)
     // ==========================================================
-    document.addEventListener('click', function (event) {
+    document.addEventListener('click', async function (event) {
         const likeBtn = event.target.closest('[data-testid="like"]');
         if (!likeBtn) return;
 
@@ -63,52 +63,33 @@
 
         const likeTime = new Date().toISOString().replace(/[:.]/g, '-');
 
-        const videos = article.querySelectorAll('video');
-        const images = article.querySelectorAll('img[src*="twimg.com/media"]');
-
-        if (videos.length > 0) {
-            console.log(`[点赞检测] 推文含视频/GIF，交由 API 解析...`);
-            chrome.runtime.sendMessage({
-                action: "fetchAndDownloadApi",
-                username: username,
-                tweetId: tweetId,
-                tweetTime: tweetTime,
-                likeTime: likeTime
+        try {
+            const tasks = await XDownloaderClient.getTasks(article, tweetId);
+            if (!tasks?.length) return;
+            const result = await chrome.runtime.sendMessage({
+                action: 'downloadMedia', username, tweetId, tweetTime, likeTime, tasks
             });
-        } else if (images.length > 0) {
-            console.log(`[点赞检测] 纯图片推文，提取高清直链...`);
-            const downloadTasks = [];
-
-            images.forEach((img, index) => {
-                let highResUrl = img.src;
-                if (highResUrl.includes('name=')) {
-                    highResUrl = highResUrl.replace(/name=[^&]+/, 'name=orig');
-                } else {
-                    highResUrl += (highResUrl.includes('?') ? '&' : '?') + 'name=orig';
-                }
-
-                let ext = 'jpg';
-                const formatMatch = highResUrl.match(/format=([a-zA-Z0-9]+)/);
-                if (formatMatch) {
-                    ext = formatMatch[1];
-                } else {
-                    const extMatch = highResUrl.match(/\.([a-zA-Z0-9]+)(?:[?#]|$)/);
-                    if (extMatch) ext = extMatch[1];
-                }
-
-                downloadTasks.push({ url: highResUrl, ext: ext, index: index + 1 });
-            });
-
-            chrome.runtime.sendMessage({
-                action: "downloadImages",
-                username: username,
-                tweetId: tweetId,
-                tweetTime: tweetTime,
-                likeTime: likeTime,
-                tasks: downloadTasks
-            });
+            if (!result?.ok) throw new Error(result?.error || '无法启动下载，请重新加载扩展和页面后重试。');
+            console.log(`[XMD] ${result.queued} 个媒体已加入直连下载队列`);
+        } catch (error) {
+            console.error('[XMD] 媒体下载失败:', error);
+            showDownloadError(error.message);
         }
     }, true);
+
+    let downloadErrorTimer;
+    function showDownloadError(message) {
+        let toast = document.getElementById('xmd-download-error');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'xmd-download-error';
+            toast.setAttribute('role', 'alert');
+            document.body.appendChild(toast);
+        }
+        toast.textContent = `媒体下载失败：${message}`;
+        clearTimeout(downloadErrorTimer);
+        downloadErrorTimer = setTimeout(() => toast.remove(), 8000);
+    }
 
     // ==========================================================
     // 2. 鼠标停留区域浮动媒体卡片预览核心逻辑

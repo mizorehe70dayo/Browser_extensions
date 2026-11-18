@@ -125,3 +125,19 @@ html.xmd-suppress-hovercard [data-testid="hoverCard"] {
 @keyframes xmd-spin {
     to { transform: rotate(360deg); }
 }
+
+#xmd-download-error {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    max-width: min(560px, 90vw);
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: #b91c1c;
+    color: #fff;
+    font: 14px/1.5 system-ui, sans-serif;
+    box-shadow: 0 4px 20px #0004;
+    pointer-events: none;
+}
