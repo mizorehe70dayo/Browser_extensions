@@ -1,0 +1,153 @@
+@keyframes dhlpSlideInFromButton {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Always keep playerContainer at 100% width when extension is enabled */
+html.dhlp-enabled [data-e2e="feed-active-video"] > .playerContainer,
+html.dhlp-enabled #sliderVideo > .playerContainer,
+html.dhlp-enabled .playerContainer {
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 1 100% !important;
+  transition: none !important;
+}
+
+/* Completely disable Douyin's native right sidebar whenever extension is enabled and hover window is closed */
+html.dhlp-enabled:not(.dhlp-panel-open):not(.dhlp-probing) #videoSideCard,
+html.dhlp-enabled:not(.dhlp-panel-open):not(.dhlp-probing) #videoSideBar {
+  display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* During brief probing, preserve Douyin's native open/closed width (0px vs 336px) invisibly */
+html.dhlp-enabled.dhlp-probing:not(.dhlp-panel-open) #videoSideCard,
+html.dhlp-enabled.dhlp-probing:not(.dhlp-panel-open) #videoSideBar {
+  position: absolute !important;
+  right: 0 !important;
+  top: 0 !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"]),
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"]) {
+  position: absolute !important;
+  right: var(--dhlp-panel-right, 108px) !important;
+  left: auto !important;
+  top: var(--dhlp-panel-top, 14px) !important;
+  bottom: var(--dhlp-panel-bottom, 68px) !important;
+  width: var(--dhlp-panel-width, 480px) !important;
+  min-width: min(var(--dhlp-panel-width, 480px), calc(100% - var(--dhlp-panel-right, 108px) - 16px)) !important;
+  max-width: calc(100% - var(--dhlp-panel-right, 108px) - 16px) !important;
+  height: auto !important;
+  max-height: calc(100% - 82px) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  z-index: 2147483000 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  background: rgba(22, 24, 35, var(--dhlp-panel-opacity, 0.9)) !important;
+  backdrop-filter: var(--dhlp-panel-blur, blur(18px)) !important;
+  -webkit-backdrop-filter: var(--dhlp-panel-blur, blur(18px)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.58) !important;
+  animation: dhlpSlideInFromButton 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated > *:not([data-dhlp-control="true"]),
+html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) > *:not([data-dhlp-control="true"]) {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  background: transparent !important;
+}
+
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated #relatedVideoCard,
+html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) #relatedVideoCard {
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+}
+
+/* Give header tabs breathing room only for the compact close button */
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated [role="tablist"],
+html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) [role="tablist"] {
+  padding-right: 44px !important;
+}
+
+/* Hide native close icon underneath our close button while relocated */
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated [data-dhlp-native-close="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Compact close button at top-right of floating panel */
+html.dhlp-enabled.dhlp-panel-open #videoSideCard:not(:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"])) .dhlp-control-bar {
+  display: none !important;
+}
+
+.dhlp-control-bar {
+  position: absolute !important;
+  top: 10px !important;
+  right: 10px !important;
+  z-index: 2147483100 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+}
+
+.dhlp-control-btn--close {
+  appearance: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  outline: none !important;
+  margin: 0 !important;
+  width: 26px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(15, 16, 24, 0.82) !important;
+  color: rgba(255, 255, 255, 0.88) !important;
+  font-size: 15px !important;
+  line-height: 1 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  transition: background-color 120ms ease, color 120ms ease !important;
+}
+
+.dhlp-control-btn--close:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+}
+
+/* Subtle hover feedback on right-side triggers when enabled */
+html.dhlp-enabled [data-dhlp-trigger] {
+  transition: transform 140ms ease, filter 140ms ease !important;
+}
+
+html.dhlp-enabled [data-dhlp-trigger]:hover {
+  transform: scale(1.04) !important;
+}

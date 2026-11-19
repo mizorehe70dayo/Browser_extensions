@@ -1,0 +1,586 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.DouyinHoverDOM = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function isElementVisible(el) {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function isElementInViewport(el) {
+    if (!isElementVisible(el)) return false;
+    const rect = el.getBoundingClientRect();
+    const vh = typeof globalThis.innerHeight === 'number' && globalThis.innerHeight > 0
+      ? globalThis.innerHeight
+      : 1000;
+    return rect.bottom > 80 && rect.top < vh - 40;
+  }
+
+  function safeQueryAll(rootEl, selector) {
+    if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return [];
+    try {
+      return Array.from(rootEl.querySelectorAll(selector));
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function safeQuery(rootEl, selector) {
+    if (!rootEl || typeof rootEl.querySelector !== 'function') return null;
+    try {
+      return rootEl.querySelector(selector);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function isInsideSidebar(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest('#videoSideCard, #videoSideBar, #relatedVideoCard, [data-dhlp-control="true"]'));
+  }
+
+  function isInsidePopoverOrOtherAction(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(
+      el.closest(
+        '[data-e2e="video-player-share"], [data-e2e="video-player-collect"], [data-e2e="video-player-digg"], [data-e2e="video-play-more"], .semi-always-dark, .semi-popover, .semi-portal, [role="menu"], [role="tooltip"]'
+      )
+    );
+  }
+
+  function isReasonableIconBox(el) {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return true;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return true;
+    return rect.width <= 100 && rect.height <= 120;
+  }
+
+  function matchesExactAiAttribute(el) {
+    if (!el || isInsideSidebar(el) || isInsidePopoverOrOtherAction(el) || !isReasonableIconBox(el)) {
+      return false;
+    }
+    const e2e = el.getAttribute?.('data-e2e') || '';
+    if (/(?:^|[-_])ai(?:$|[-_])/i.test(e2e)) return true;
+
+    for (const attr of ['aria-label', 'title', 'data-tooltip']) {
+      const val = (el.getAttribute?.(attr) || '').trim();
+      if (val && (/\bAI\b/.test(val) || val.includes('AI总结') || val.includes('问AI'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a sidebar container has rendered Douyin tab/comment content
+   * (ignores injected .dhlp-control-bar).
+   */
+  function isSidebarPopulated(sidebarEl) {
+    if (!sidebarEl) return false;
+    if (safeQuery(sidebarEl, '[role="tablist"] [role="tab"], [data-e2e="comment-list"]')) {
+      return true;
+    }
+    const nonControlChildren = Array.from(sidebarEl.children || []).filter(
+      (child) => child.getAttribute?.('data-dhlp-control') !== 'true'
+    );
+    return nonControlChildren.some((child) => (child.textContent || '').trim().length > 0);
+  }
+
+  /**
+   * Checks whether Douyin's sidebar is natively expanded (width > 20px)
+   * regardless of obfuscated class names (works for both video and 图文).
+   */
+  function isSidebarNativelyOpen(sidebarEl) {
+    if (!sidebarEl || !isSidebarPopulated(sidebarEl)) return false;
+    const rect = typeof sidebarEl.getBoundingClientRect === 'function'
+      ? sidebarEl.getBoundingClientRect()
+      : null;
+    if (rect && rect.width > 20) return true;
+    if (typeof globalThis.getComputedStyle === 'function') {
+      const w = parseFloat(globalThis.getComputedStyle(sidebarEl).width);
+      if (Number.isFinite(w) && w > 20) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Finds the currently active video/slides container in Douyin feed, search modal, or detail page.
+   */
+  function findActiveVideoRoot(doc) {
+    if (!doc) return null;
+
+    // If a search/profile modal player is open above the feed, prefer its active slide.
+    const modalActives = safeQueryAll(doc, '[data-e2e="modal-video-container"] [data-e2e="feed-active-video"]');
+    const visibleModalActive = modalActives.find((el) => isElementInViewport(el)) || modalActives.find((el) => isElementVisible(el));
+    if (visibleModalActive) return visibleModalActive;
+
+    const feedActives = safeQueryAll(doc, '[data-e2e="feed-active-video"]');
+    if (feedActives.length > 0) {
+      const inView = feedActives.find((el) => isElementInViewport(el));
+      if (inView) return inView;
+      const visible = feedActives.find((el) => isElementVisible(el));
+      if (visible) return visible;
+      return feedActives[0];
+    }
+
+    const detailRoots = safeQueryAll(
+      doc,
+      '[data-e2e="video-detail"], [data-e2e="feed-item"], .xgplayer-container, #slidelist'
+    );
+    for (const candidate of detailRoots) {
+      if (isElementInViewport(candidate) && safeQuery(candidate, '[data-e2e="feed-comment-icon"], video')) {
+        return candidate;
+      }
+    }
+
+    const commentIcons = safeQueryAll(doc, '[data-e2e="feed-comment-icon"], [data-e2e="feed-comment"]');
+    for (const icon of commentIcons) {
+      if (!isElementInViewport(icon) || isInsideSidebar(icon)) continue;
+      let cur = icon.parentElement;
+      for (let depth = 0; cur && depth < 12; depth += 1) {
+        if ((safeQuery(cur, 'video') || cur.id === 'sliderVideo') && cur !== doc.body) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Walks up from a specific icon node to a reasonable interactive trigger wrapper
+   * without expanding into the entire action bar.
+   */
+  function resolveTriggerContainer(iconEl, boundaryEl) {
+    if (!iconEl) return null;
+    let current = iconEl;
+    if (
+      current.tagName === 'A' ||
+      current.tagName === 'BUTTON' ||
+      current.getAttribute('role') === 'button' ||
+      current.getAttribute('data-e2e') === 'video-avatar'
+    ) {
+      return current;
+    }
+    for (let depth = 0; current && current.parentElement && depth < 4; depth += 1) {
+      const parent = current.parentElement;
+      if (parent === boundaryEl) break;
+      const containsOtherAction =
+        safeQuery(parent, '[data-e2e="video-player-digg"], [data-e2e="feed-like"]') &&
+        safeQuery(parent, '[data-e2e="feed-comment-icon"]');
+      if (containsOtherAction) break;
+      if (typeof parent.getBoundingClientRect === 'function') {
+        const rect = parent.getBoundingClientRect();
+        if (rect.height > 150 || rect.width > 160) break;
+      }
+      current = parent;
+      if (
+        current.tagName === 'BUTTON' ||
+        current.getAttribute('role') === 'button' ||
+        current.getAttribute('data-e2e') === 'feed-comment' ||
+        current.getAttribute('data-e2e') === 'video-avatar'
+      ) {
+        break;
+      }
+    }
+    return current;
+  }
+
+  /**
+   * Locates the vertical right-side action bar container inside a video root.
+   * Supports both current Douyin attributes (video-player-digg / video-avatar)
+   * and legacy feed-* attributes.
+   */
+  function findRightActionBar(videoRoot) {
+    if (!videoRoot) return null;
+    const anchor =
+      safeQuery(videoRoot, '[data-e2e="feed-comment-icon"]') ||
+      safeQuery(videoRoot, '[data-e2e="video-player-digg"]') ||
+      safeQuery(videoRoot, '[data-e2e="feed-like"]') ||
+      safeQuery(videoRoot, '[data-e2e="feed-comment"]');
+    if (!anchor) return null;
+
+    let bestContainer = null;
+    let cur = anchor.parentElement;
+    for (let depth = 0; cur && cur !== videoRoot && depth < 8; depth += 1) {
+      const hasDigg = Boolean(
+        safeQuery(cur, '[data-e2e="video-player-digg"], [data-e2e="feed-like"], [data-e2e="feed-like-icon"]')
+      );
+      const hasComment = Boolean(
+        safeQuery(cur, '[data-e2e="feed-comment-icon"], [data-e2e="feed-comment"]')
+      );
+      const hasAi = Boolean(
+        safeQuery(cur, '.ai-douyin-entry, [class*="ai-douyin-entry"]')
+      );
+      if (hasDigg && hasComment) {
+        bestContainer = cur;
+        if (hasAi) {
+          return cur;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return bestContainer || anchor.parentElement || null;
+  }
+
+  function pickVisibleNonSidebar(rootEl, selectors) {
+    for (const sel of selectors) {
+      const matches = safeQueryAll(rootEl, sel);
+      for (const el of matches) {
+        if (!isInsideSidebar(el) && isElementVisible(el)) {
+          return el;
+        }
+      }
+      if (matches.length > 0 && !isInsideSidebar(matches[0])) {
+        return matches[0];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Finds the right-side trigger buttons (comment, ai, avatar) for a video root.
+   */
+  function findActionTriggers(videoRoot) {
+    if (!videoRoot) {
+      return { actionBar: null, commentBtn: null, aiBtn: null, avatarBtn: null };
+    }
+
+    const actionBar = findRightActionBar(videoRoot);
+    const searchScope = actionBar || videoRoot;
+
+    // 1. Comment trigger (keep the clickable feed-comment-icon node or its immediate wrapper)
+    const rawComment = pickVisibleNonSidebar(searchScope, [
+      '[data-e2e="feed-comment-icon"]',
+      '[data-e2e="feed-comment"]',
+      '[aria-label*="评论"]'
+    ]);
+    const commentBtn = rawComment || null;
+
+    // 2. Author avatar trigger (scoped to right action bar to avoid bottom-left @author link)
+    let avatarBtn = pickVisibleNonSidebar(searchScope, [
+      '[data-e2e="video-avatar"]',
+      '[data-e2e="video-player-avatar"]',
+      '[data-e2e="feed-avatar"]'
+    ]);
+    if (!avatarBtn && actionBar) {
+      const liveAvatar = pickVisibleNonSidebar(actionBar, ['[data-e2e="live-avatar"]']);
+      avatarBtn = liveAvatar || safeQueryAll(actionBar, 'a[href*="/user/"]').find((el) => !isInsideSidebar(el)) || null;
+    }
+    if (!avatarBtn && !actionBar) {
+      const rootRect = typeof videoRoot.getBoundingClientRect === 'function' ? videoRoot.getBoundingClientRect() : null;
+      const candidates = safeQueryAll(
+        videoRoot,
+        '[data-e2e="video-avatar"], [data-e2e="video-player-avatar"], a[href*="/user/"]'
+      );
+      avatarBtn =
+        candidates.find((el) => {
+          if (isInsideSidebar(el) || !isElementVisible(el)) return false;
+          if (!rootRect || rootRect.width === 0) return true;
+          return el.getBoundingClientRect().left >= rootRect.left + rootRect.width * 0.5;
+        }) || null;
+    }
+    avatarBtn = resolveTriggerContainer(avatarBtn, actionBar || videoRoot);
+
+    // 3. AI trigger (strictly match .ai-douyin-entry or exact AI token, never substring "ai" like "container"/"detail")
+    let aiBtn = pickVisibleNonSidebar(searchScope, [
+      '.ai-douyin-entry',
+      '[class*="ai-douyin-entry"]'
+    ]);
+
+    if (!aiBtn) {
+      const candidates = safeQueryAll(searchScope, '[data-e2e], [aria-label], [title], [data-tooltip]');
+      aiBtn = candidates.find((el) => matchesExactAiAttribute(el) && isElementVisible(el)) || null;
+    }
+
+    if (!aiBtn && actionBar) {
+      const children = Array.from(actionBar.children || []).filter(
+        (el) => !isInsideSidebar(el) && !isInsidePopoverOrOtherAction(el)
+      );
+      aiBtn =
+        children.find((child) => {
+          if (child === avatarBtn || child === commentBtn || !isReasonableIconBox(child)) return false;
+          const text = (child.textContent || '').trim();
+          return text === 'AI' || text === 'AI总结' || text === '问AI';
+        }) || null;
+
+      if (!aiBtn && avatarBtn && typeof avatarBtn.getBoundingClientRect === 'function') {
+        const avatarRect = avatarBtn.getBoundingClientRect();
+        const avatarDirectChild = children.find((child) => child === avatarBtn || child.contains(avatarBtn));
+        const avatarIndex = children.indexOf(avatarDirectChild);
+        if (avatarIndex > 0) {
+          const above = children[avatarIndex - 1];
+          const aboveRect = typeof above.getBoundingClientRect === 'function' ? above.getBoundingClientRect() : null;
+          const isKnownOther = Boolean(
+            safeQuery(
+              above,
+              '[data-e2e="video-player-digg"], [data-e2e="feed-like"], [data-e2e="feed-comment-icon"], [data-e2e="video-player-collect"], [data-e2e="video-player-share"]'
+            )
+          );
+          const sitsDirectlyAboveAvatar =
+            aboveRect &&
+            aboveRect.width > 0 &&
+            aboveRect.width <= 84 &&
+            aboveRect.height > 0 &&
+            aboveRect.height <= 84 &&
+            aboveRect.bottom <= avatarRect.top + 8;
+          if (!isKnownOther && sitsDirectlyAboveAvatar && !isInsidePopoverOrOtherAction(above)) {
+            aiBtn = above;
+          }
+        }
+      }
+    }
+    if (aiBtn && !aiBtn.classList?.contains?.('ai-douyin-entry')) {
+      aiBtn = resolveTriggerContainer(aiBtn, actionBar || videoRoot);
+    }
+
+    return {
+      actionBar,
+      commentBtn,
+      aiBtn,
+      avatarBtn
+    };
+  }
+
+  /**
+   * Finds the active, populated Douyin sidebar container (#videoSideCard is the
+   * actual content drawer; #videoSideBar is a fallback).
+   * Pass { requireNativelyOpen: true } when probing without our width override.
+   */
+  function findSidebarRoot(videoRoot, doc, options) {
+    const requireNativelyOpen = Boolean(options && options.requireNativelyOpen);
+    const check = requireNativelyOpen ? isSidebarNativelyOpen : isSidebarPopulated;
+
+    const hasOwnSidebarNode = Boolean(
+      videoRoot && safeQuery(videoRoot, '#videoSideCard, #videoSideBar')
+    );
+
+    const scopes = [];
+    if (videoRoot) {
+      scopes.push(videoRoot);
+      if (!hasOwnSidebarNode && videoRoot.parentElement) {
+        scopes.push(videoRoot.parentElement);
+      }
+    }
+    if (doc && !hasOwnSidebarNode) {
+      scopes.push(doc);
+    }
+
+    for (const scope of scopes) {
+      const sideCards = safeQueryAll(scope, '#videoSideCard');
+      const matchedCard = sideCards.find((el) => check(el));
+      if (matchedCard) return matchedCard;
+    }
+
+    for (const scope of scopes) {
+      const sideBars = safeQueryAll(scope, '#videoSideBar');
+      const matchedBar = sideBars.find((el) => check(el));
+      if (matchedBar) return matchedBar;
+    }
+
+    if (!hasOwnSidebarNode && doc) {
+      const tablists = safeQueryAll(doc, '[role="tablist"]');
+      for (const list of tablists) {
+        if (!isElementVisible(list)) continue;
+        const text = list.textContent || '';
+        if (text.includes('评论') || text.includes('TA的作品') || text.includes('相关推荐')) {
+          const container =
+            list.closest('#videoSideCard') ||
+            list.closest('#videoSideBar') ||
+            list.parentElement?.parentElement ||
+            list.parentElement;
+          if (!requireNativelyOpen || isSidebarNativelyOpen(container)) {
+            return container;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Classifies a sidebar tab element into one of: 'comment' | 'ai' | 'author' | 'related'.
+   */
+  function classifyTabElement(tabEl) {
+    if (!tabEl) return null;
+    const id = (tabEl.id || '').toLowerCase();
+    const ariaControls = (tabEl.getAttribute('aria-controls') || '').toLowerCase();
+    const dataE2e = (tabEl.getAttribute('data-e2e') || '').toLowerCase();
+    const text = (tabEl.textContent || '').trim().toLowerCase();
+
+    if (
+      id.includes('comment') ||
+      ariaControls.includes('comment') ||
+      dataE2e.includes('comment') ||
+      text.includes('评论')
+    ) {
+      return 'comment';
+    }
+    if (
+      id.includes('author') ||
+      ariaControls.includes('author') ||
+      dataE2e.includes('author') ||
+      text.includes('ta的作品') ||
+      text.includes('作品')
+    ) {
+      return 'author';
+    }
+    if (
+      id.includes('related') ||
+      ariaControls.includes('related') ||
+      dataE2e.includes('related') ||
+      text.includes('相关推荐')
+    ) {
+      return 'related';
+    }
+    if (
+      id.includes('ai') ||
+      ariaControls.includes('ai') ||
+      dataE2e.includes('ai') ||
+      text === 'ai' ||
+      text.includes('ai')
+    ) {
+      return 'ai';
+    }
+    return null;
+  }
+
+  /**
+   * Returns a map of available tab elements inside the sidebar root.
+   */
+  function findSidebarTabs(sidebarRoot) {
+    const result = { comment: null, ai: null, author: null, related: null };
+    if (!sidebarRoot) return result;
+
+    const tabs = safeQueryAll(sidebarRoot, '[role="tablist"] [role="tab"], [role="tab"]');
+    for (const tabEl of tabs) {
+      const kind = classifyTabElement(tabEl);
+      if (kind && !result[kind]) {
+        result[kind] = tabEl;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Reads which tab is currently active inside the sidebar.
+   */
+  function getActiveSidebarTab(sidebarRoot) {
+    if (!sidebarRoot) return null;
+    const tabs = safeQueryAll(sidebarRoot, '[role="tablist"] [role="tab"], [role="tab"]');
+    for (const tabEl of tabs) {
+      if (tabEl.getAttribute('aria-selected') === 'true') {
+        return classifyTabElement(tabEl);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Finds Douyin's native close button inside the sidebar header.
+   */
+  function findSidebarCloseButton(sidebarRoot) {
+    if (!sidebarRoot) return null;
+    const tagged = safeQuery(sidebarRoot, '[data-dhlp-native-close="true"]');
+    if (tagged) return tagged;
+
+    const tablist = safeQuery(sidebarRoot, '[role="tablist"]');
+    const tablistRect = tablist && typeof tablist.getBoundingClientRect === 'function' ? tablist.getBoundingClientRect() : null;
+    const headerScope = tablist ? tablist.parentElement?.parentElement || tablist.parentElement : sidebarRoot;
+
+    if (headerScope) {
+      const direct = safeQuery(headerScope, '[data-e2e*="close" i], [aria-label*="关闭" i]');
+      if (direct && !direct.closest('[data-dhlp-control="true"]') && !direct.closest('[role="tablist"]')) {
+        return direct;
+      }
+
+      const candidates = safeQueryAll(headerScope, 'button, [role="button"], svg');
+      let bestRightmost = null;
+      let bestLeft = -Infinity;
+      for (const el of candidates) {
+        if (el.closest('[role="tablist"]') || el.closest('[data-dhlp-control="true"]')) continue;
+        if (!isElementVisible(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (tablistRect && r.top > tablistRect.bottom + 20) continue;
+        if (r.left > bestLeft) {
+          bestLeft = r.left;
+          bestRightmost = el;
+        }
+      }
+      if (bestRightmost) {
+        if (
+          bestRightmost.tagName.toLowerCase() === 'svg' &&
+          bestRightmost.parentElement &&
+          typeof bestRightmost.parentElement.getBoundingClientRect === 'function' &&
+          bestRightmost.parentElement.getBoundingClientRect().width <= 64
+        ) {
+          return bestRightmost.parentElement;
+        }
+        return bestRightmost;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Computes a stable key representing the current video so we can detect video switches.
+   */
+  function computeVideoKey(videoRoot, doc) {
+    if (!videoRoot) {
+      return doc && doc.location ? doc.location.pathname + doc.location.search : null;
+    }
+    const vidAttr =
+      videoRoot.getAttribute('data-e2e-vid') ||
+      videoRoot.getAttribute('data-aweme-id') ||
+      safeQuery(videoRoot, '[data-e2e-vid]')?.getAttribute('data-e2e-vid');
+    if (vidAttr) return `vid:${vidAttr}`;
+
+    // Douyin puts video_<id> in #sliderVideo className
+    const className = typeof videoRoot.className === 'string' ? videoRoot.className : '';
+    const videoClassMatch = className.match(/\bvideo_(\d+)\b/);
+    if (videoClassMatch) {
+      return `vid:${videoClassMatch[1]}`;
+    }
+
+    const videoEl = safeQuery(videoRoot, 'video');
+    if (videoEl) {
+      const src = videoEl.currentSrc || videoEl.getAttribute('src') || '';
+      if (src) return `src:${src}`;
+    }
+
+    const descEl = safeQuery(videoRoot, '[data-e2e="video-desc"]');
+    const authorEl = safeQuery(videoRoot, '[data-e2e="feed-video-nickname"], a[href*="/user/"]');
+    const descText = (descEl?.textContent || '').trim().slice(0, 60);
+    const authorText = (authorEl?.textContent || '').trim().slice(0, 40);
+    if (descText || authorText) {
+      return `meta:${authorText}|${descText}`;
+    }
+
+    return doc && doc.location ? doc.location.pathname + doc.location.search : null;
+  }
+
+  return {
+    isElementVisible,
+    isSidebarPopulated,
+    isSidebarNativelyOpen,
+    findActiveVideoRoot,
+    findRightActionBar,
+    findActionTriggers,
+    findSidebarRoot,
+    classifyTabElement,
+    findSidebarTabs,
+    getActiveSidebarTab,
+    findSidebarCloseButton,
+    computeVideoKey
+  };
+});

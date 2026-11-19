@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>抖音悬停左侧窗助手</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="header">
+      <div>
+        <h1 class="title">抖音悬停左侧窗</h1>
+        <p class="subtitle">悬停评论 / AI / 头像，在左侧弹出原生面板</p>
+      </div>
+      <label class="switch" title="启用或关闭插件">
+        <input type="checkbox" id="enabled">
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <section class="card">
+      <div class="field">
+        <div class="field-head">
+          <label for="hoverDelayMs">悬停触发延迟</label>
+          <span class="value" id="hoverDelayMsValue">150 ms</span>
+        </div>
+        <input type="range" id="hoverDelayMs" min="0" max="500" step="25">
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="crossGraceMs">安全三角形移入宽限</label>
+          <span class="value" id="crossGraceMsValue">500 ms</span>
+        </div>
+        <input type="range" id="crossGraceMs" min="150" max="1500" step="50">
+        <p class="hint">仅在鼠标处于按钮高度的安全三角形内向左侧窗移动时生效</p>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="panelWidthPx">左侧窗口宽度</label>
+          <span class="value" id="panelWidthPxValue">480 px</span>
+        </div>
+        <input type="range" id="panelWidthPx" min="340" max="760" step="10">
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="panelOpacity">背景不透明度</label>
+          <span class="value" id="panelOpacityValue">90%</span>
+        </div>
+        <input type="range" id="panelOpacity" min="50" max="100" step="2">
+      </div>
+
+      <div class="field field-row">
+        <div>
+          <label for="panelBackdropBlur">毛玻璃模糊背景</label>
+          <p class="hint">关闭可进一步降低 GPU 开销</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="panelBackdropBlur">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span class="status" id="statusText">已自动保存</span>
+      <button type="button" id="resetBtn" class="reset-btn">恢复默认</button>
+    </footer>
+  </main>
+
+  <script src="src/state.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

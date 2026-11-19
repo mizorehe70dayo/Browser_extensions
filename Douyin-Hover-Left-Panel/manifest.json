@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "抖音悬停左侧窗助手",
+  "version": "1.0.0",
+  "description": "鼠标悬停抖音视频右侧的评论、AI、作者头像按钮时，自动在画面左侧悬浮展示对应窗口（评论 / AI / TA的作品）。",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "抖音悬停左侧窗设置",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://douyin.com/*"
+      ],
+      "css": [
+        "src/styles.css"
+      ],
+      "js": [
+        "src/state.js",
+        "src/dom.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
