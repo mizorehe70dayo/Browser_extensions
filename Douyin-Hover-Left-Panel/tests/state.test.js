@@ -234,3 +234,88 @@ test('outside click and Escape close any open hover panel', () => {
   assert.equal(ctrl.onEscape(), true);
   assert.equal(ctrl.getState().isOpen, false);
 });
+
+test('pinning keeps panel open across panel leave, trigger leave, pointer move, and outside click, and unpins+closes on video change', () => {
+  const timers = createFakeTimers();
+  const commands = [];
+  const ctrl = createHoverController({
+    timers,
+    settings: { hoverDelayMs: 0, crossGraceMs: 500, outsideTriangleGraceMs: 80, panelLeaveGraceMs: 200 },
+    onCommand: (cmd) => commands.push(cmd)
+  });
+
+  const triggerRect = { left: 1150, right: 1220, top: 743, bottom: 851 };
+  const panelRect = { left: 658, right: 1138, top: 70, bottom: 1226 };
+
+  ctrl.onVideoChange('vid:100');
+  ctrl.onTriggerEnter('comment');
+  ctrl.onTriggerLeave('comment');
+  ctrl.onPanelEnter();
+
+  // Double-click toggles pin on
+  assert.equal(ctrl.togglePin(), true);
+  assert.equal(ctrl.getState().isPinned, true);
+
+  // Leaving panel does NOT close or schedule close while pinned
+  ctrl.onPanelLeave();
+  assert.equal(timers.pendingCount(), 0);
+  assert.equal(ctrl.getState().isOpen, true);
+
+  // Leaving trigger outside safe triangle / moving pointer outside does NOT close while pinned
+  ctrl.onTriggerEnter('ai');
+  assert.equal(ctrl.getState().activeTab, 'ai');
+  assert.equal(ctrl.getState().isPinned, true);
+  ctrl.onTriggerLeave('ai', {
+    triggerRect,
+    panelRect,
+    pointer: { x: 1180, y: 900 },
+    exitPoint: { x: 1180, y: 850 }
+  });
+  ctrl.onPointerMove(1180, 920, panelRect, 200);
+  assert.equal(timers.pendingCount(), 0);
+
+  // Outside click on video does NOT close pinned panel
+  assert.equal(ctrl.onOutsideClick(), false);
+  assert.equal(ctrl.getState().isOpen, true);
+  assert.equal(ctrl.getState().isPinned, true);
+
+  // Sliding to next video unpins and automatically closes panel
+  const changeRes = ctrl.onVideoChange('vid:200');
+  assert.equal(changeRes.action, 'closed');
+  assert.equal(ctrl.getState().isOpen, false);
+  assert.equal(ctrl.getState().isPinned, false);
+  assert.equal(commands[commands.length - 1].reason, 'video_changed');
+});
+
+test('unpinning while inside panel waits for panel leave, and Escape / closeNow always clear pin', () => {
+  const timers = createFakeTimers();
+  const ctrl = createHoverController({
+    timers,
+    settings: { hoverDelayMs: 0, panelLeaveGraceMs: 200 }
+  });
+
+  ctrl.onTriggerEnter('comment');
+  ctrl.onTriggerLeave('comment');
+  ctrl.onPanelEnter();
+  assert.equal(ctrl.togglePin(), true);
+
+  // Double-clicking again while inside panel unpins without closing immediately
+  assert.equal(ctrl.togglePin(), false);
+  assert.equal(ctrl.getState().isPinned, false);
+  assert.equal(ctrl.getState().isOpen, true);
+  assert.equal(timers.pendingCount(), 0);
+
+  // Leaving panel now closes after panelLeaveGraceMs
+  ctrl.onPanelLeave();
+  assert.equal(timers.lastDelay(), 200);
+  timers.runAll();
+  assert.equal(ctrl.getState().isOpen, false);
+
+  // Escape unpins and closes
+  ctrl.onTriggerEnter('comment');
+  ctrl.onPanelEnter();
+  ctrl.setPinned(true);
+  assert.equal(ctrl.onEscape(), true);
+  assert.equal(ctrl.getState().isOpen, false);
+  assert.equal(ctrl.getState().isPinned, false);
+});

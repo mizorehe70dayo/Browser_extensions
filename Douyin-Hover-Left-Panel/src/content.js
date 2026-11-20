@@ -15,6 +15,11 @@
   let activeSidebarEl = null;
   let pendingSyncTimer = null;
   let pendingPostCloseTimer = null;
+  let pinToastTimer = null;
+  let imagePreviewEl = null;
+  let imagePreviewImgEl = null;
+  let imagePreviewTimer = null;
+  let hoveredCommentImg = null;
   let refreshScheduled = false;
   let openedByExtension = false;
   let lastPointer = { x: 0, y: 0 };
@@ -79,8 +84,22 @@
     docEl.style.setProperty('--dhlp-panel-bottom', `${bottomPx}px`);
   }
 
+  function syncPinButtonState(state) {
+    if (!activeSidebarEl) return;
+    const pinBtn = activeSidebarEl.querySelector(':scope > [data-dhlp-control="true"] [data-dhlp-role="pin"]');
+    if (!pinBtn) return;
+    const pinned = Boolean(state && state.isOpen && state.isPinned);
+    pinBtn.classList.toggle('is-active', pinned);
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinBtn.title = pinned
+      ? '已钉住当前视频（双击窗口或点击取消）'
+      : '钉住到当前视频前窗口（也可双击窗口）';
+  }
+
   function syncRootClasses(state) {
     docEl.classList.toggle('dhlp-panel-open', Boolean(state.isOpen));
+    docEl.classList.toggle('dhlp-panel-pinned', Boolean(state.isOpen && state.isPinned));
+    syncPinButtonState(state);
   }
 
   function dispatchClick(el) {
@@ -137,18 +156,220 @@
     );
   }
 
+  function createPinIconSvg() {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+
+    const path = document.createElementNS(svgNs, 'path');
+    path.setAttribute('d', 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function clearPinToastTimer() {
+    if (pinToastTimer !== null) {
+      clearTimeout(pinToastTimer);
+      pinToastTimer = null;
+    }
+  }
+
+  function showPinToast(sidebarEl, isPinned) {
+    if (!sidebarEl) return;
+    clearPinToastTimer();
+
+    let toast = sidebarEl.querySelector(':scope > [data-dhlp-toast="true"]');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'dhlp-pin-toast';
+      toast.setAttribute('data-dhlp-toast', 'true');
+      sidebarEl.appendChild(toast);
+    }
+
+    toast.textContent = isPinned ? '已钉住当前视频（切换视频自动取消）' : '已取消钉住';
+    toast.classList.toggle('is-pinned', Boolean(isPinned));
+    toast.classList.add('is-visible');
+
+    pinToastTimer = setTimeout(() => {
+      pinToastTimer = null;
+      if (toast && toast.isConnected) {
+        toast.classList.remove('is-visible');
+      }
+    }, 1600);
+  }
+
+  function togglePinWithFeedback(sidebarEl) {
+    const state = controller.getState();
+    if (!state.isOpen) return;
+    const pinned = controller.togglePin();
+    showPinToast(sidebarEl || activeSidebarEl, pinned);
+  }
+
+  function clearImagePreviewTimer() {
+    if (imagePreviewTimer !== null) {
+      clearTimeout(imagePreviewTimer);
+      imagePreviewTimer = null;
+    }
+  }
+
+  function ensureImagePreviewOverlay() {
+    if (imagePreviewEl && imagePreviewEl.isConnected && imagePreviewImgEl) {
+      return imagePreviewEl;
+    }
+    const container = document.createElement('div');
+    container.className = 'dhlp-image-preview';
+    container.setAttribute('data-dhlp-preview', 'true');
+    container.setAttribute('aria-hidden', 'true');
+
+    const img = document.createElement('img');
+    img.className = 'dhlp-image-preview__img';
+    img.alt = '';
+    img.addEventListener('load', () => {
+      if (hoveredCommentImg && container.classList.contains('is-visible')) {
+        positionCommentImagePreview(hoveredCommentImg);
+      }
+    });
+
+    container.appendChild(img);
+    (document.body || docEl).appendChild(container);
+    imagePreviewEl = container;
+    imagePreviewImgEl = img;
+    return container;
+  }
+
+  function positionCommentImagePreview(sourceImgEl) {
+    if (!imagePreviewEl || !imagePreviewImgEl || !sourceImgEl) return;
+
+    const imgRect = sourceImgEl.getBoundingClientRect();
+    if (imgRect.width <= 0 || imgRect.height <= 0) return;
+
+    const panelRect = activeSidebarEl ? activeSidebarEl.getBoundingClientRect() : null;
+    const vw = window.innerWidth || docEl.clientWidth || 1280;
+    const vh = window.innerHeight || docEl.clientHeight || 800;
+    const gap = 14;
+    const pad = 12;
+
+    const anchorLeft = panelRect && panelRect.width > 0 ? panelRect.left : imgRect.left;
+    const anchorRight = panelRect && panelRect.width > 0 ? panelRect.right : imgRect.right;
+
+    const spaceLeft = anchorLeft - gap - 16;
+    const spaceRight = vw - anchorRight - gap - 16;
+    const placeOnLeft = spaceLeft >= 220 || spaceLeft >= spaceRight;
+    const availableWidth = placeOnLeft ? spaceLeft : spaceRight;
+
+    const maxPreviewW = Math.max(180, Math.min(520, availableWidth));
+    const maxPreviewH = Math.max(180, Math.min(640, vh - 32));
+    const innerMaxW = Math.max(120, maxPreviewW - pad);
+    const innerMaxH = Math.max(120, maxPreviewH - pad);
+
+    const natW = sourceImgEl.naturalWidth || imagePreviewImgEl.naturalWidth || imgRect.width || 240;
+    const natH = sourceImgEl.naturalHeight || imagePreviewImgEl.naturalHeight || imgRect.height || 240;
+
+    let drawW = natW;
+    let drawH = natH;
+    const minDesiredSide = 260;
+    if (drawW < minDesiredSide && drawH < minDesiredSide) {
+      const upScale = Math.min(2.8, minDesiredSide / Math.max(1, drawW, drawH));
+      drawW *= upScale;
+      drawH *= upScale;
+    }
+
+    const downScale = Math.min(1, innerMaxW / Math.max(1, drawW), innerMaxH / Math.max(1, drawH));
+    drawW = Math.max(80, Math.round(drawW * downScale));
+    drawH = Math.max(80, Math.round(drawH * downScale));
+
+    const cardW = drawW + pad;
+    const cardH = drawH + pad;
+
+    let left = placeOnLeft ? anchorLeft - gap - cardW : anchorRight + gap;
+    left = Math.max(12, Math.min(vw - cardW - 12, Math.round(left)));
+
+    const imgCenterY = imgRect.top + imgRect.height / 2;
+    let top = Math.round(imgCenterY - cardH / 2);
+    top = Math.max(16, Math.min(vh - cardH - 16, top));
+
+    imagePreviewImgEl.style.width = `${drawW}px`;
+    imagePreviewImgEl.style.height = `${drawH}px`;
+    imagePreviewEl.style.left = `${left}px`;
+    imagePreviewEl.style.top = `${top}px`;
+  }
+
+  function showCommentImagePreview(imgEl) {
+    if (!imgEl || !imgEl.isConnected) return;
+    const src = imgEl.currentSrc || imgEl.getAttribute('src') || '';
+    if (!src) return;
+
+    hoveredCommentImg = imgEl;
+    const overlay = ensureImagePreviewOverlay();
+    if (imagePreviewImgEl.getAttribute('src') !== src) {
+      imagePreviewImgEl.setAttribute('src', src);
+    }
+    positionCommentImagePreview(imgEl);
+    overlay.classList.add('is-visible');
+  }
+
+  function hideCommentImagePreview() {
+    clearImagePreviewTimer();
+    hoveredCommentImg = null;
+    if (imagePreviewEl) {
+      imagePreviewEl.classList.remove('is-visible');
+    }
+  }
+
+  function scheduleCommentImagePreview(imgEl) {
+    clearImagePreviewTimer();
+    if (!imgEl) {
+      hideCommentImagePreview();
+      return;
+    }
+    if (imgEl === hoveredCommentImg && imagePreviewEl && imagePreviewEl.classList.contains('is-visible')) {
+      positionCommentImagePreview(imgEl);
+      return;
+    }
+    imagePreviewTimer = setTimeout(() => {
+      imagePreviewTimer = null;
+      if (!activeSidebarEl || !imgEl.isConnected) return;
+      const valid = DomApi.findCommentImageTarget(imgEl, activeSidebarEl);
+      if (valid) {
+        showCommentImagePreview(valid);
+      }
+    }, 60);
+  }
+
   function ensureControlBar(sidebarEl) {
     if (!sidebarEl) return null;
     let bar = sidebarEl.querySelector(':scope > [data-dhlp-control="true"]');
-    if (bar) return bar;
+    if (bar) {
+      syncPinButtonState(controller.getState());
+      return bar;
+    }
 
     bar = document.createElement('div');
     bar.className = 'dhlp-control-bar';
     bar.setAttribute('data-dhlp-control', 'true');
 
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'dhlp-control-btn dhlp-control-btn--pin';
+    pinBtn.setAttribute('data-dhlp-role', 'pin');
+    pinBtn.setAttribute('aria-pressed', 'false');
+    pinBtn.title = '钉住到当前视频前窗口（也可双击窗口）';
+    pinBtn.appendChild(createPinIconSvg());
+
+    pinBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePinWithFeedback(sidebarEl);
+    });
+
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.className = 'dhlp-control-btn--close';
+    closeBtn.className = 'dhlp-control-btn dhlp-control-btn--close';
     closeBtn.setAttribute('data-dhlp-role', 'close');
     closeBtn.title = '关闭窗口 (Esc)';
     closeBtn.textContent = '×';
@@ -159,8 +380,10 @@
       controller.closeNow('panel_close_btn');
     });
 
+    bar.appendChild(pinBtn);
     bar.appendChild(closeBtn);
     sidebarEl.appendChild(bar);
+    syncPinButtonState(controller.getState());
     return bar;
   }
 
@@ -191,8 +414,48 @@
     });
 
     sidebarEl.addEventListener('mouseleave', () => {
+      hideCommentImagePreview();
       controller.onPanelLeave();
     });
+
+    sidebarEl.addEventListener('dblclick', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (
+        target.closest(
+          '[data-dhlp-control="true"], input, textarea, select, [contenteditable="true"], a, button, [role="tab"], [data-e2e*="digg" i], [data-e2e*="like" i], [data-e2e*="reply" i]'
+        )
+      ) {
+        return;
+      }
+      togglePinWithFeedback(sidebarEl);
+    });
+
+    sidebarEl.addEventListener('mouseover', (e) => {
+      const imgEl = DomApi.findCommentImageTarget(e.target, sidebarEl);
+      if (imgEl) {
+        scheduleCommentImagePreview(imgEl);
+      } else {
+        hideCommentImagePreview();
+      }
+    });
+
+    sidebarEl.addEventListener('mouseout', (e) => {
+      if (!hoveredCommentImg && imagePreviewTimer === null) return;
+      const nextImg = e.relatedTarget ? DomApi.findCommentImageTarget(e.relatedTarget, sidebarEl) : null;
+      if (nextImg && nextImg === hoveredCommentImg) return;
+      hideCommentImagePreview();
+    });
+
+    sidebarEl.addEventListener(
+      'scroll',
+      () => {
+        if (hoveredCommentImg || imagePreviewTimer !== null) {
+          hideCommentImagePreview();
+        }
+      },
+      { passive: true, capture: true }
+    );
 
     sidebarEl.addEventListener(
       'click',
@@ -203,6 +466,7 @@
 
         const tabEl = target.closest('[role="tab"]');
         if (tabEl) {
+          hideCommentImagePreview();
           const kind = DomApi.classifyTabElement(tabEl);
           if (kind) {
             controller.onPanelTabClick(kind);
@@ -224,10 +488,14 @@
   }
 
   function detachSidebarVisuals() {
+    hideCommentImagePreview();
+    clearPinToastTimer();
     if (activeSidebarEl) {
       activeSidebarEl.classList.remove('dhlp-sidebar-relocated');
       const bar = activeSidebarEl.querySelector(':scope > [data-dhlp-control="true"]');
       if (bar) bar.remove();
+      const toast = activeSidebarEl.querySelector(':scope > [data-dhlp-toast="true"]');
+      if (toast) toast.remove();
       const hiddenClose = activeSidebarEl.querySelector('[data-dhlp-native-close="true"]');
       if (hiddenClose) hiddenClose.removeAttribute('data-dhlp-native-close');
       activeSidebarEl = null;
@@ -252,6 +520,9 @@
   function ensureDouyinSidebarOpenAndTab(targetTab, alreadyOpen) {
     clearPendingSyncTimer();
     clearPendingPostCloseTimer();
+    if (targetTab !== 'comment') {
+      hideCommentImagePreview();
+    }
     openedByExtension = true;
 
     const videoRoot = DomApi.findActiveVideoRoot(document);
@@ -517,6 +788,13 @@
         updatePanelAnchorMetrics(videoRoot, null);
       }
     }
+
+    if (
+      hoveredCommentImg &&
+      (!hoveredCommentImg.isConnected || !activeSidebarEl || !activeSidebarEl.contains(hoveredCommentImg))
+    ) {
+      hideCommentImagePreview();
+    }
   }
 
   function scheduleRefresh() {
@@ -550,7 +828,7 @@
       'mousedown',
       (e) => {
         const state = controller.getState();
-        if (!state.isOpen) return;
+        if (!state.isOpen || state.isPinned) return;
         const target = e.target;
         if (!target || typeof target.closest !== 'function') return;
         if (activeSidebarEl && activeSidebarEl.contains(target)) return;

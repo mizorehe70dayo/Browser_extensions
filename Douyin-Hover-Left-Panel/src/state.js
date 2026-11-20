@@ -122,6 +122,7 @@
       activeTab: null,
       hoveredTrigger: null,
       isPointerInPanel: false,
+      isPinned: false,
       activeVideoKey: null
     };
 
@@ -178,18 +179,19 @@
       clearCloseTimer();
       activeTriggerRect = null;
       lastExitPoint = null;
-      if (!state.isOpen && !state.activeTab) {
+      if (!state.isOpen && !state.activeTab && !state.isPinned) {
         return;
       }
       state.isOpen = false;
       state.activeTab = null;
       state.isPointerInPanel = false;
+      state.isPinned = false;
       emit('CLOSE_PANEL', { reason: reason || 'manual' });
     }
 
     function scheduleClose(delayMs, reason, fast) {
       clearCloseTimer();
-      if (!state.isOpen) return;
+      if (!state.isOpen || state.isPinned) return;
       inFastClose = Boolean(fast);
       if (delayMs <= 0) {
         closeNow(reason || 'timeout');
@@ -198,10 +200,31 @@
       closeTimer = timerApi.setTimeout(() => {
         closeTimer = null;
         inFastClose = false;
-        if (!state.hoveredTrigger && !state.isPointerInPanel) {
+        if (!state.hoveredTrigger && !state.isPointerInPanel && !state.isPinned) {
           closeNow(reason || 'timeout');
         }
       }, delayMs);
+    }
+
+    function setPinned(pinned) {
+      if (!state.isOpen) return false;
+      const next = Boolean(pinned);
+      if (next === state.isPinned) return state.isPinned;
+      state.isPinned = next;
+      if (state.isPinned) {
+        clearOpenTimer();
+        clearCloseTimer();
+        activeTriggerRect = null;
+        lastExitPoint = null;
+      } else if (!state.isPointerInPanel && !state.hoveredTrigger) {
+        scheduleClose(settings.panelLeaveGraceMs, 'unpinned_leave', false);
+      }
+      emit('STATE_CHANGE', { reason: next ? 'pinned' : 'unpinned' });
+      return state.isPinned;
+    }
+
+    function togglePin() {
+      return setPinned(!state.isPinned);
     }
 
     function updateSettings(nextSettings) {
@@ -249,7 +272,7 @@
         clearOpenTimer();
         return;
       }
-      if (state.isPointerInPanel || state.hoveredTrigger) {
+      if (state.isPinned || state.isPointerInPanel || state.hoveredTrigger) {
         return;
       }
 
@@ -288,7 +311,7 @@
 
     function onPanelLeave() {
       state.isPointerInPanel = false;
-      if (state.isOpen && !state.hoveredTrigger) {
+      if (state.isOpen && !state.hoveredTrigger && !state.isPinned) {
         scheduleClose(settings.panelLeaveGraceMs, 'panel_leave', false);
       } else {
         emit('STATE_CHANGE');
@@ -301,7 +324,13 @@
      * the triangle (e.g. sliding down onto Collect or Share).
      */
     function onPointerMove(x, y, panelRect, nowMs) {
-      if (!settings.enabled || !state.isOpen || state.isPointerInPanel || state.hoveredTrigger) {
+      if (
+        !settings.enabled ||
+        !state.isOpen ||
+        state.isPinned ||
+        state.isPointerInPanel ||
+        state.hoveredTrigger
+      ) {
         lastPointerX = x;
         return;
       }
@@ -376,7 +405,7 @@
     }
 
     function onOutsideClick() {
-      if (state.isOpen) {
+      if (state.isOpen && !state.isPinned) {
         closeNow('outside_click');
         return true;
       }
@@ -393,6 +422,7 @@
       clearOpenTimer();
 
       if (!state.isOpen) {
+        state.isPinned = false;
         return { changed: true, action: 'none' };
       }
       closeNow('video_changed');
@@ -415,6 +445,8 @@
       onPointerMove,
       onTriggerClick,
       onPanelTabClick,
+      setPinned,
+      togglePin,
       closeNow,
       onEscape,
       onOutsideClick,

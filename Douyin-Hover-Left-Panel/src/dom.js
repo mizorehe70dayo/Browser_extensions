@@ -89,7 +89,9 @@
       return true;
     }
     const nonControlChildren = Array.from(sidebarEl.children || []).filter(
-      (child) => child.getAttribute?.('data-dhlp-control') !== 'true'
+      (child) =>
+        child.getAttribute?.('data-dhlp-control') !== 'true' &&
+        child.getAttribute?.('data-dhlp-toast') !== 'true'
     );
     return nonControlChildren.some((child) => (child.textContent || '').trim().length > 0);
   }
@@ -532,6 +534,174 @@
     return null;
   }
 
+  function containsElement(rootEl, targetEl) {
+    if (!rootEl || !targetEl) return false;
+    if (typeof rootEl.contains === 'function') {
+      return rootEl.contains(targetEl);
+    }
+    let cur = targetEl;
+    while (cur) {
+      if (cur === rootEl) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * Returns true when the sidebar is currently showing the comment tab/list.
+   */
+  function isCommentTabActive(sidebarRoot) {
+    if (!sidebarRoot) return false;
+    const activeTab = getActiveSidebarTab(sidebarRoot);
+    if (activeTab !== null) {
+      return activeTab === 'comment';
+    }
+    return Boolean(safeQuery(sidebarRoot, '[data-e2e="comment-list"]'));
+  }
+
+  function isInsideNonCommentTabPanel(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    if (el.closest('[data-e2e*="author" i], [data-e2e*="related" i]')) {
+      return true;
+    }
+    const tabPanel = el.closest('[role="tabpanel"]');
+    if (tabPanel) {
+      const id = (tabPanel.id || '').toLowerCase();
+      const labelledBy = (tabPanel.getAttribute?.('aria-labelledby') || '').toLowerCase();
+      const combined = `${id} ${labelledBy}`;
+      if (
+        (combined.includes('author') || combined.includes('related') || combined.includes('ai')) &&
+        !combined.includes('comment')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function hasAvatarOrEmojiHint(el) {
+    let cur = el;
+    for (let depth = 0; cur && depth < 3; depth += 1) {
+      const e2e = (cur.getAttribute?.('data-e2e') || '').toLowerCase();
+      const cls = typeof cur.className === 'string' ? cur.className.toLowerCase() : '';
+      if (
+        e2e.includes('avatar') ||
+        e2e.includes('emoji') ||
+        e2e.includes('emotion') ||
+        cls.includes('avatar') ||
+        cls.includes('emoji') ||
+        cls.includes('emotion')
+      ) {
+        return true;
+      }
+      if (e2e.includes('comment-item') || e2e.includes('comment-list')) break;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * Filters out user avatars, inline text emojis, and tiny UI icons so only
+   * genuine comment photos / large comment stickers trigger hover zoom.
+   */
+  function isLikelyAvatarOrIconImage(imgEl) {
+    if (!imgEl || imgEl.tagName !== 'IMG') return true;
+    const src = imgEl.currentSrc || imgEl.getAttribute?.('src') || '';
+    if (!src || src.startsWith('data:image/svg+xml')) return true;
+
+    if (
+      typeof imgEl.closest === 'function' &&
+      imgEl.closest(
+        '[data-dhlp-control="true"], [data-dhlp-preview="true"], [role="tab"], [role="tablist"], a[href*="/user/"], [data-e2e*="avatar" i], [data-e2e*="digg" i], [data-e2e*="like" i], [data-e2e*="reply" i], [data-e2e*="more" i]'
+      )
+    ) {
+      return true;
+    }
+
+    const alt = (imgEl.getAttribute?.('alt') || '').trim();
+    if (alt && (/头像|avatar/i.test(alt) || /^\[.{1,12}\]$/.test(alt))) {
+      return true;
+    }
+
+    if (hasAvatarOrEmojiHint(imgEl)) {
+      return true;
+    }
+
+    if (typeof imgEl.getBoundingClientRect === 'function') {
+      const rect = imgEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return true;
+      const maxSide = Math.max(rect.width, rect.height);
+      const minSide = Math.min(rect.width, rect.height);
+      if (maxSide < 40 || minSide < 28) {
+        return true;
+      }
+
+      if (
+        rect.width <= 56 &&
+        rect.height <= 56 &&
+        Math.abs(rect.width - rect.height) <= 2 &&
+        typeof globalThis.getComputedStyle === 'function'
+      ) {
+        const br = (globalThis.getComputedStyle(imgEl).borderRadius || '').trim();
+        const parsedBr = parseFloat(br);
+        if (br === '50%' || (Number.isFinite(parsedBr) && parsedBr >= rect.width / 2 - 1)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Resolves a hovered element inside the comment panel to a comment image <img>,
+   * or null if the target is not a zoomable comment image.
+   */
+  function findCommentImageTarget(targetEl, sidebarRoot) {
+    if (!targetEl || !sidebarRoot || !containsElement(sidebarRoot, targetEl)) {
+      return null;
+    }
+    if (!isCommentTabActive(sidebarRoot) || isInsideNonCommentTabPanel(targetEl)) {
+      return null;
+    }
+    if (
+      typeof targetEl.closest === 'function' &&
+      targetEl.closest('[data-dhlp-control="true"], [data-dhlp-preview="true"], [role="tablist"]')
+    ) {
+      return null;
+    }
+
+    const hasCommentList = Boolean(safeQuery(sidebarRoot, '[data-e2e="comment-list"]'));
+    if (
+      hasCommentList &&
+      typeof targetEl.closest === 'function' &&
+      !targetEl.closest('[data-e2e="comment-list"]')
+    ) {
+      return null;
+    }
+
+    if (targetEl.tagName === 'IMG') {
+      return isLikelyAvatarOrIconImage(targetEl) ? null : targetEl;
+    }
+
+    let cur = targetEl.parentElement;
+    for (let depth = 0; cur && cur !== sidebarRoot && depth < 2; depth += 1) {
+      const e2e = (cur.getAttribute?.('data-e2e') || '').toLowerCase();
+      if (e2e.includes('comment-item') || e2e.includes('comment-list')) break;
+
+      const rect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null;
+      if (!rect || (rect.width <= 260 && rect.height <= 260)) {
+        const imgs = safeQueryAll(cur, 'img');
+        if (imgs.length === 1 && !isLikelyAvatarOrIconImage(imgs[0])) {
+          return imgs[0];
+        }
+      }
+      cur = cur.parentElement;
+    }
+
+    return null;
+  }
+
   /**
    * Computes a stable key representing the current video so we can detect video switches.
    */
@@ -581,6 +751,9 @@
     findSidebarTabs,
     getActiveSidebarTab,
     findSidebarCloseButton,
+    isCommentTabActive,
+    isLikelyAvatarOrIconImage,
+    findCommentImageTarget,
     computeVideoKey
   };
 });

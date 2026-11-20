@@ -72,8 +72,14 @@ html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated:has(#relatedVideoCard:
   animation: dhlpSlideInFromButton 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated > *:not([data-dhlp-control="true"]),
-html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) > *:not([data-dhlp-control="true"]) {
+html.dhlp-enabled.dhlp-panel-open.dhlp-panel-pinned [data-e2e="feed-active-video"] #videoSideCard:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"]),
+html.dhlp-enabled.dhlp-panel-open.dhlp-panel-pinned .dhlp-sidebar-relocated:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"]) {
+  border-color: rgba(254, 44, 85, 0.52) !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(254, 44, 85, 0.22) !important;
+}
+
+html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated > *:not([data-dhlp-control="true"]):not([data-dhlp-toast="true"]),
+html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) > *:not([data-dhlp-control="true"]):not([data-dhlp-toast="true"]) {
   width: 100% !important;
   height: 100% !important;
   max-height: 100% !important;
@@ -87,19 +93,19 @@ html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:
   background: transparent !important;
 }
 
-/* Give header tabs breathing room only for the compact close button */
+/* Give header tabs breathing room for the compact pin + close buttons */
 html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated [role="tablist"],
 html.dhlp-enabled.dhlp-panel-open [data-e2e="feed-active-video"] #videoSideCard:not(:empty) [role="tablist"] {
-  padding-right: 44px !important;
+  padding-right: 78px !important;
 }
 
-/* Hide native close icon underneath our close button while relocated */
+/* Hide native close icon underneath our control buttons while relocated */
 html.dhlp-enabled.dhlp-panel-open .dhlp-sidebar-relocated [data-dhlp-native-close="true"] {
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* Compact close button at top-right of floating panel */
+/* Compact pin + close buttons at top-right of floating panel */
 html.dhlp-enabled.dhlp-panel-open #videoSideCard:not(:has(#relatedVideoCard:not(:empty), [role="tablist"], [data-e2e="comment-list"])) .dhlp-control-bar {
   display: none !important;
 }
@@ -111,11 +117,12 @@ html.dhlp-enabled.dhlp-panel-open #videoSideCard:not(:has(#relatedVideoCard:not(
   z-index: 2147483100 !important;
   display: inline-flex !important;
   align-items: center !important;
+  gap: 6px !important;
   user-select: none !important;
   pointer-events: auto !important;
 }
 
-.dhlp-control-btn--close {
+.dhlp-control-btn {
   appearance: none !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   outline: none !important;
@@ -135,12 +142,108 @@ html.dhlp-enabled.dhlp-panel-open #videoSideCard:not(:has(#relatedVideoCard:not(
   justify-content: center !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  transition: background-color 120ms ease, color 120ms ease !important;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease !important;
 }
 
-.dhlp-control-btn--close:hover {
+.dhlp-control-btn:hover {
   background: rgba(255, 255, 255, 0.2) !important;
   color: #ffffff !important;
+}
+
+.dhlp-control-btn--pin svg {
+  width: 13px !important;
+  height: 13px !important;
+  display: block !important;
+  transition: transform 150ms ease !important;
+}
+
+.dhlp-control-btn--pin.is-active {
+  background: rgba(254, 44, 85, 0.9) !important;
+  border-color: rgba(255, 138, 161, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(254, 44, 85, 0.45) !important;
+}
+
+.dhlp-control-btn--pin.is-active svg {
+  transform: rotate(-18deg) scale(1.05) !important;
+}
+
+.dhlp-control-btn--pin.is-active:hover {
+  background: rgba(254, 44, 85, 1) !important;
+}
+
+/* Transient toast when toggling pin via double-click or button */
+.dhlp-pin-toast {
+  position: absolute !important;
+  top: 54px !important;
+  left: 50% !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: calc(100% - 24px) !important;
+  max-height: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transform: translate(-50%, -6px) !important;
+  z-index: 2147483200 !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  background: rgba(15, 16, 24, 0.92) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease !important;
+}
+
+.dhlp-pin-toast.is-visible {
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+
+.dhlp-pin-toast.is-pinned {
+  border-color: rgba(254, 44, 85, 0.55) !important;
+}
+
+/* Floating large image preview when hovering comment images */
+.dhlp-image-preview {
+  position: fixed !important;
+  z-index: 2147483500 !important;
+  pointer-events: none !important;
+  display: block !important;
+  visibility: hidden !important;
+  padding: 6px !important;
+  border-radius: 12px !important;
+  background: rgba(18, 20, 30, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  opacity: 0 !important;
+  transform: scale(0.96) !important;
+  transition: opacity 120ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1), visibility 120ms ease !important;
+  box-sizing: border-box !important;
+}
+
+.dhlp-image-preview.is-visible {
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+
+.dhlp-image-preview__img {
+  display: block !important;
+  border-radius: 8px !important;
+  object-fit: contain !important;
+  background: rgba(0, 0, 0, 0.25) !important;
 }
 
 /* Subtle hover feedback on right-side triggers when enabled */

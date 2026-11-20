@@ -7,6 +7,7 @@ const {
   findSidebarTabs,
   classifyTabElement,
   findSidebarCloseButton,
+  findCommentImageTarget,
   computeVideoKey,
   isSidebarPopulated,
   isSidebarNativelyOpen
@@ -341,4 +342,60 @@ test('isSidebarNativelyOpen rejects closed 图文 #videoSideCard (w=0) regardles
   sideCard._rect = { left: 1082, top: 0, width: 336, height: 1306 };
   assert.equal(isSidebarNativelyOpen(sideCard), true);
   assert.equal(findSidebarRoot(modalVideo, doc, { requireNativelyOpen: true }), sideCard);
+});
+
+test('findCommentImageTarget matches comment photos/overlays and ignores avatars, inline emojis, and non-comment tabs', () => {
+  const sideCard = createMockElement('div', { id: 'videoSideCard' }, { rect: { left: 900, top: 60, width: 480, height: 800 } });
+  const tabList = createMockElement('div', { role: 'tablist' });
+  const tabComment = createMockElement('div', { role: 'tab', id: 'semiTabcomment', 'aria-selected': 'true' }, { text: '评论' });
+  const tabAuthor = createMockElement('div', { role: 'tab', id: 'semiTabauthor_card', 'aria-selected': 'false' }, { text: 'TA的作品' });
+  tabList.appendChild(tabComment);
+  tabList.appendChild(tabAuthor);
+  sideCard.appendChild(tabList);
+
+  const commentList = createMockElement('div', { 'data-e2e': 'comment-list' });
+  const commentItem = createMockElement('div', { 'data-e2e': 'comment-item' });
+
+  // 1. User avatar inside /user/ link -> must be ignored
+  const avatarLink = createMockElement('a', { href: '/user/MS4wLjABAAAA' });
+  const avatarImg = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/avatar.jpeg', alt: '用户头像' },
+    { rect: { left: 920, top: 140, width: 40, height: 40 } }
+  );
+  avatarLink.appendChild(avatarImg);
+
+  // 2. Small inline emoji -> must be ignored
+  const emojiImg = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/emoji.png', alt: '[微笑]' },
+    { rect: { left: 970, top: 160, width: 20, height: 20 } }
+  );
+
+  // 3. Comment photo inside wrapper with overlay -> both img and overlay must resolve to commentPhoto
+  const mediaBox = createMockElement('div', { class: 'comment-media-box' }, { rect: { left: 970, top: 200, width: 120, height: 150 } });
+  const commentPhoto = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/comment-photo.jpeg' },
+    { rect: { left: 970, top: 200, width: 120, height: 150 } }
+  );
+  const photoOverlay = createMockElement('div', { class: 'gif-badge' }, { rect: { left: 970, top: 200, width: 120, height: 150 } });
+  mediaBox.appendChild(commentPhoto);
+  mediaBox.appendChild(photoOverlay);
+
+  commentItem.appendChild(avatarLink);
+  commentItem.appendChild(emojiImg);
+  commentItem.appendChild(mediaBox);
+  commentList.appendChild(commentItem);
+  sideCard.appendChild(commentList);
+
+  assert.equal(findCommentImageTarget(avatarImg, sideCard), null);
+  assert.equal(findCommentImageTarget(emojiImg, sideCard), null);
+  assert.equal(findCommentImageTarget(commentPhoto, sideCard), commentPhoto);
+  assert.equal(findCommentImageTarget(photoOverlay, sideCard), commentPhoto);
+
+  // When active tab switches to TA的作品, comment image lookup is disabled
+  tabComment.attributes['aria-selected'] = 'false';
+  tabAuthor.attributes['aria-selected'] = 'true';
+  assert.equal(findCommentImageTarget(commentPhoto, sideCard), null);
 });
