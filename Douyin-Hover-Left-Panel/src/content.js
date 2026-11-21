@@ -11,6 +11,8 @@
 
   let bypassTriggerClickGuard = false;
   let bypassNativeCloseGuard = false;
+  let bypassEscapeGuard = false;
+  let bypassCommentImageClickCapture = false;
   let activeVideoRoot = null;
   let activeSidebarEl = null;
   let pendingSyncTimer = null;
@@ -18,12 +20,17 @@
   let pinToastTimer = null;
   let imagePreviewEl = null;
   let imagePreviewImgEl = null;
+  let imagePreviewLoadedSrc = '';
   let imagePreviewTimer = null;
   let hoveredCommentImg = null;
+  let activeHdCapture = null;
+  let hdCaptureSeq = 0;
   let refreshScheduled = false;
   let openedByExtension = false;
   let lastPointer = { x: 0, y: 0 };
 
+  const hdImageUrlCache = new Map();
+  const noHdLightboxCache = new Set();
   const boundTriggers = new WeakMap();
   const boundSidebars = new WeakSet();
   const activeTriggers = {
@@ -217,6 +224,44 @@
     }
   }
 
+  function setBoundedCache(map, key, value, maxSize = 200) {
+    if (map.has(key)) {
+      map.delete(key);
+    } else if (map.size >= maxSize) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey !== undefined) map.delete(oldestKey);
+    }
+    map.set(key, value);
+  }
+
+  function addBoundedSet(set, key, maxSize = 200) {
+    if (set.has(key)) return;
+    if (set.size >= maxSize) {
+      const oldest = set.values().next().value;
+      if (oldest !== undefined) set.delete(oldest);
+    }
+    set.add(key);
+  }
+
+  function dispatchGuardedEscape() {
+    bypassEscapeGuard = true;
+    try {
+      const target = document.activeElement || document.body || docEl;
+      const evtInit = {
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true
+      };
+      target.dispatchEvent(new KeyboardEvent('keydown', evtInit));
+      target.dispatchEvent(new KeyboardEvent('keyup', evtInit));
+    } finally {
+      bypassEscapeGuard = false;
+    }
+  }
+
   function ensureImagePreviewOverlay() {
     if (imagePreviewEl && imagePreviewEl.isConnected && imagePreviewImgEl) {
       return imagePreviewEl;
@@ -230,6 +275,7 @@
     img.className = 'dhlp-image-preview__img';
     img.alt = '';
     img.addEventListener('load', () => {
+      imagePreviewLoadedSrc = img.getAttribute('src') || img.currentSrc || '';
       if (hoveredCommentImg && container.classList.contains('is-visible')) {
         positionCommentImagePreview(hoveredCommentImg);
       }
@@ -262,19 +308,29 @@
     const placeOnLeft = spaceLeft >= 220 || spaceLeft >= spaceRight;
     const availableWidth = placeOnLeft ? spaceLeft : spaceRight;
 
-    const maxPreviewW = Math.max(180, Math.min(520, availableWidth));
-    const maxPreviewH = Math.max(180, Math.min(640, vh - 32));
+    const maxPreviewW = Math.max(200, Math.min(760, availableWidth));
+    const maxPreviewH = Math.max(200, Math.min(820, vh - 32));
     const innerMaxW = Math.max(120, maxPreviewW - pad);
     const innerMaxH = Math.max(120, maxPreviewH - pad);
 
-    const natW = sourceImgEl.naturalWidth || imagePreviewImgEl.naturalWidth || imgRect.width || 240;
-    const natH = sourceImgEl.naturalHeight || imagePreviewImgEl.naturalHeight || imgRect.height || 240;
+    const currentPreviewSrc = imagePreviewImgEl.getAttribute('src') || '';
+    const previewReady =
+      Boolean(currentPreviewSrc) &&
+      imagePreviewLoadedSrc === currentPreviewSrc &&
+      imagePreviewImgEl.naturalWidth > 0 &&
+      imagePreviewImgEl.naturalHeight > 0;
+    const natW = previewReady
+      ? imagePreviewImgEl.naturalWidth
+      : sourceImgEl.naturalWidth || imgRect.width || 240;
+    const natH = previewReady
+      ? imagePreviewImgEl.naturalHeight
+      : sourceImgEl.naturalHeight || imgRect.height || 240;
 
     let drawW = natW;
     let drawH = natH;
-    const minDesiredSide = 260;
+    const minDesiredSide = 440;
     if (drawW < minDesiredSide && drawH < minDesiredSide) {
-      const upScale = Math.min(2.8, minDesiredSide / Math.max(1, drawW, drawH));
+      const upScale = Math.min(4.2, minDesiredSide / Math.max(1, drawW, drawH));
       drawW *= upScale;
       drawH *= upScale;
     }
@@ -299,22 +355,267 @@
     imagePreviewEl.style.top = `${top}px`;
   }
 
-  function showCommentImagePreview(imgEl) {
-    if (!imgEl || !imgEl.isConnected) return;
-    const src = imgEl.currentSrc || imgEl.getAttribute('src') || '';
-    if (!src) return;
-
-    hoveredCommentImg = imgEl;
-    const overlay = ensureImagePreviewOverlay();
+  function applyPreviewImageSrc(src) {
+    if (!imagePreviewImgEl || !src) return;
     if (imagePreviewImgEl.getAttribute('src') !== src) {
       imagePreviewImgEl.setAttribute('src', src);
     }
+    if (hoveredCommentImg) {
+      positionCommentImagePreview(hoveredCommentImg);
+    }
+  }
+
+  function captureHdImageViaLightbox(imgEl, thumbSrc) {
+    if (!imgEl || !imgEl.isConnected || !thumbSrc) return;
+    if (imgEl.closest && imgEl.closest('a[href]')) return;
+
+    if (activeHdCapture) {
+      activeHdCapture.abort(true);
+      activeHdCapture = null;
+    }
+
+    const seq = (hdCaptureSeq += 1);
+    const rootNode = document.body || docEl;
+    const vw = window.innerWidth || docEl.clientWidth || 1280;
+    const vh = window.innerHeight || docEl.clientHeight || 800;
+
+    let clickTarget = imgEl;
+    if (typeof document.elementFromPoint === 'function') {
+      const ptEl = document.elementFromPoint(lastPointer.x, lastPointer.y);
+      if (
+        ptEl &&
+        activeSidebarEl &&
+        activeSidebarEl.contains(ptEl) &&
+        DomApi.findCommentImageTarget(ptEl, activeSidebarEl) === imgEl
+      ) {
+        clickTarget = ptEl;
+      }
+    }
+
+    const videoEl = activeVideoRoot ? activeVideoRoot.querySelector('video') : null;
+    const wasVideoPlaying = Boolean(videoEl && !videoEl.paused && !videoEl.ended);
+    const existingImgs = new Set(Array.from(document.querySelectorAll('img')));
+    const hiddenLightboxNodes = new Set();
+
+    let finished = false;
+    let settleTimer = null;
+    let timeoutTimer = null;
+    let blobWaitTimer = null;
+
+    function clearTimers() {
+      if (settleTimer !== null) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      if (timeoutTimer !== null) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+      if (blobWaitTimer !== null) {
+        clearTimeout(blobWaitTimer);
+        blobWaitTimer = null;
+      }
+    }
+
+    function unhideLightboxNodes() {
+      for (const node of hiddenLightboxNodes) {
+        if (node && node.removeAttribute) {
+          node.removeAttribute('data-dhlp-hidden-lightbox');
+        }
+      }
+    }
+
+    function closeCapturedLightbox() {
+      if (hiddenLightboxNodes.size === 0) return;
+
+      for (const node of hiddenLightboxNodes) {
+        if (!node || !node.isConnected) continue;
+        const closeBtn = DomApi.findLightboxCloseButton(node, { width: vw, height: vh });
+        if (closeBtn) {
+          dispatchClick(closeBtn);
+        }
+      }
+
+      setTimeout(() => {
+        const stillVisible = Array.from(hiddenLightboxNodes).some((node) => {
+          if (!node || !node.isConnected) return false;
+          const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+          return Boolean(r && r.width > 0 && r.height > 0);
+        });
+        if (stillVisible) {
+          dispatchGuardedEscape();
+        }
+      }, 40);
+
+      setTimeout(() => {
+        unhideLightboxNodes();
+        if (wasVideoPlaying && videoEl && videoEl.isConnected && videoEl.paused) {
+          videoEl.play().catch(() => {});
+        }
+      }, 180);
+    }
+
+    const observer = new MutationObserver((mutations) => {
+      if (finished) return;
+      const mutatedImgs = [];
+      const modalCheckList = [];
+
+      for (const m of mutations) {
+        if (m.type === 'childList') {
+          for (const added of m.addedNodes) {
+            if (!added || added.nodeType !== 1) continue;
+            modalCheckList.push(added);
+            if (added.tagName === 'IMG') {
+              mutatedImgs.push(added);
+            } else if (typeof added.querySelectorAll === 'function') {
+              for (const childImg of added.querySelectorAll('img')) {
+                mutatedImgs.push(childImg);
+              }
+            }
+          }
+          if (m.target && m.target.nodeType === 1) {
+            modalCheckList.push(m.target);
+          }
+        } else if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
+          modalCheckList.push(m.target);
+          if (m.target.tagName === 'IMG') {
+            mutatedImgs.push(m.target);
+          }
+        }
+      }
+
+      for (const node of modalCheckList) {
+        if (
+          DomApi.isOverlayModalCandidate(node, {
+            sidebarRoot: activeSidebarEl,
+            previewEl: imagePreviewEl,
+            viewport: { width: vw, height: vh }
+          })
+        ) {
+          hiddenLightboxNodes.add(node);
+          node.setAttribute('data-dhlp-hidden-lightbox', 'true');
+        }
+      }
+
+      const candidateImg = DomApi.findLightboxHighResImg(
+        [...hiddenLightboxNodes, ...mutatedImgs],
+        {
+          thumbSrc,
+          sidebarRoot: activeSidebarEl,
+          previewEl: imagePreviewEl,
+          existingImgs
+        }
+      );
+
+      if (!candidateImg) return;
+      const foundSrc = candidateImg.currentSrc || candidateImg.getAttribute('src') || '';
+      if (!foundSrc) return;
+
+      if (foundSrc !== thumbSrc) {
+        if (foundSrc.startsWith('blob:')) {
+          finished = true;
+          observer.disconnect();
+          clearTimers();
+          if (hoveredCommentImg === imgEl && imagePreviewEl && imagePreviewEl.classList.contains('is-visible')) {
+            applyPreviewImageSrc(foundSrc);
+          }
+          blobWaitTimer = setTimeout(() => {
+            blobWaitTimer = null;
+            if (activeHdCapture && activeHdCapture.seq === seq) {
+              activeHdCapture = null;
+            }
+            closeCapturedLightbox();
+          }, 180);
+          return;
+        }
+
+        setBoundedCache(hdImageUrlCache, thumbSrc, foundSrc);
+        finalize(true);
+        if (hoveredCommentImg === imgEl && imagePreviewEl && imagePreviewEl.classList.contains('is-visible')) {
+          applyPreviewImageSrc(foundSrc);
+        }
+      } else if (hiddenLightboxNodes.size > 0 && settleTimer === null) {
+        settleTimer = setTimeout(() => {
+          settleTimer = null;
+          if (finished) return;
+          setBoundedCache(hdImageUrlCache, thumbSrc, thumbSrc);
+          finalize(true);
+        }, 220);
+      }
+    });
+
+    function finalize(shouldCloseLightbox) {
+      if (finished) return;
+      finished = true;
+      observer.disconnect();
+      clearTimers();
+      if (activeHdCapture && activeHdCapture.seq === seq) {
+        activeHdCapture = null;
+      }
+      if (shouldCloseLightbox) {
+        closeCapturedLightbox();
+      } else {
+        unhideLightboxNodes();
+      }
+    }
+
+    activeHdCapture = {
+      seq,
+      abort(shouldCloseLightbox) {
+        finalize(shouldCloseLightbox);
+      }
+    };
+
+    observer.observe(rootNode, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'src', 'hidden', 'aria-hidden']
+    });
+
+    timeoutTimer = setTimeout(() => {
+      if (finished) return;
+      if (hiddenLightboxNodes.size === 0) {
+        addBoundedSet(noHdLightboxCache, thumbSrc);
+      }
+      finalize(true);
+    }, 550);
+
+    bypassCommentImageClickCapture = true;
+    try {
+      dispatchClick(clickTarget);
+    } finally {
+      bypassCommentImageClickCapture = false;
+    }
+  }
+
+  function showCommentImagePreview(imgEl) {
+    if (!imgEl || !imgEl.isConnected) return;
+    const thumbSrc = imgEl.currentSrc || imgEl.getAttribute('src') || '';
+    if (!thumbSrc) return;
+
+    hoveredCommentImg = imgEl;
+    const overlay = ensureImagePreviewOverlay();
+    const cachedHdSrc = hdImageUrlCache.get(thumbSrc);
+    const initialSrc = cachedHdSrc || thumbSrc;
+
+    if (imagePreviewImgEl.getAttribute('src') !== initialSrc) {
+      imagePreviewImgEl.setAttribute('src', initialSrc);
+    }
     positionCommentImagePreview(imgEl);
     overlay.classList.add('is-visible');
+
+    if (!cachedHdSrc && !noHdLightboxCache.has(thumbSrc)) {
+      captureHdImageViaLightbox(imgEl, thumbSrc);
+    }
   }
 
   function hideCommentImagePreview() {
     clearImagePreviewTimer();
+    if (activeHdCapture) {
+      activeHdCapture.abort(true);
+      activeHdCapture = null;
+    }
     hoveredCommentImg = null;
     if (imagePreviewEl) {
       imagePreviewEl.classList.remove('is-visible');
@@ -463,6 +764,18 @@
         const target = e.target;
         if (!target || typeof target.closest !== 'function') return;
         if (target.closest('[data-dhlp-control="true"]')) return;
+
+        if (!bypassCommentImageClickCapture && DomApi.findCommentImageTarget(target, sidebarEl)) {
+          if (activeHdCapture) {
+            activeHdCapture.abort(false);
+          }
+          clearImagePreviewTimer();
+          hoveredCommentImg = null;
+          if (imagePreviewEl) {
+            imagePreviewEl.classList.remove('is-visible');
+          }
+          return;
+        }
 
         const tabEl = target.closest('[role="tab"]');
         if (tabEl) {
@@ -817,7 +1130,7 @@
     document.addEventListener(
       'keydown',
       (e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !bypassEscapeGuard) {
           controller.onEscape();
         }
       },

@@ -8,6 +8,9 @@ const {
   classifyTabElement,
   findSidebarCloseButton,
   findCommentImageTarget,
+  isOverlayModalCandidate,
+  findLightboxHighResImg,
+  findLightboxCloseButton,
   computeVideoKey,
   isSidebarPopulated,
   isSidebarNativelyOpen
@@ -398,4 +401,65 @@ test('findCommentImageTarget matches comment photos/overlays and ignores avatars
   tabComment.attributes['aria-selected'] = 'false';
   tabAuthor.attributes['aria-selected'] = 'true';
   assert.equal(findCommentImageTarget(commentPhoto, sideCard), null);
+});
+
+test('isOverlayModalCandidate, findLightboxHighResImg, and findLightboxCloseButton resolve HD lightbox elements', () => {
+  const doc = createMockElement('body');
+  const sideCard = createMockElement('div', { id: 'videoSideCard' }, { rect: { left: 900, top: 60, width: 480, height: 800 } });
+  const sidebarThumb = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/thumb-120.jpeg' },
+    { rect: { left: 970, top: 200, width: 120, height: 150 } }
+  );
+  sideCard.appendChild(sidebarThumb);
+
+  const previewOverlay = createMockElement('div', { 'data-dhlp-preview': 'true' });
+  const videoModal = createMockElement('div', { 'data-e2e': 'modal-video-container' }, { rect: { left: 0, top: 0, width: 1280, height: 800 } });
+  const videoEl = createMockElement('video');
+  videoModal.appendChild(videoEl);
+
+  const lightboxPortal = createMockElement('div', { class: 'semi-portal' }, { rect: { left: 0, top: 0, width: 1280, height: 800 } });
+  const dialog = createMockElement('div', { role: 'dialog', 'aria-modal': 'true' }, { rect: { left: 0, top: 0, width: 1280, height: 800 } });
+  const miniStripThumb = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/thumb-120.jpeg' },
+    { rect: { left: 600, top: 740, width: 48, height: 48 } }
+  );
+  const hdPhoto = createMockElement(
+    'img',
+    { src: 'https://p3.douyinpic.com/origin-1080.jpeg' },
+    { rect: { left: 240, top: 60, width: 800, height: 660 } }
+  );
+  hdPhoto.naturalWidth = 1080;
+  hdPhoto.naturalHeight = 1440;
+  const closeBtn = createMockElement(
+    'button',
+    { 'aria-label': '关闭' },
+    { rect: { left: 1210, top: 24, width: 36, height: 36 } }
+  );
+
+  dialog.appendChild(miniStripThumb);
+  dialog.appendChild(hdPhoto);
+  dialog.appendChild(closeBtn);
+  lightboxPortal.appendChild(dialog);
+
+  doc.appendChild(sideCard);
+  doc.appendChild(previewOverlay);
+  doc.appendChild(videoModal);
+  doc.appendChild(lightboxPortal);
+
+  const opts = { sidebarRoot: sideCard, previewEl: previewOverlay, viewport: { width: 1280, height: 800 } };
+  assert.equal(isOverlayModalCandidate(sideCard, opts), false);
+  assert.equal(isOverlayModalCandidate(previewOverlay, opts), false);
+  assert.equal(isOverlayModalCandidate(videoModal, opts), false);
+  assert.equal(isOverlayModalCandidate(lightboxPortal, opts), true);
+
+  const picked = findLightboxHighResImg([lightboxPortal, sidebarThumb], {
+    thumbSrc: 'https://p3.douyinpic.com/thumb-120.jpeg',
+    sidebarRoot: sideCard,
+    previewEl: previewOverlay,
+    existingImgs: new Set([sidebarThumb])
+  });
+  assert.equal(picked, hdPhoto);
+  assert.equal(findLightboxCloseButton(lightboxPortal, { width: 1280, height: 800 }), closeBtn);
 });

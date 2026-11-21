@@ -703,6 +703,192 @@
   }
 
   /**
+   * Returns true if `el` looks like a newly opened modal/lightbox overlay
+   * that should be silently hidden during hover HD image capture.
+   */
+  function isOverlayModalCandidate(el, options) {
+    if (!el || typeof el.getAttribute !== 'function' || !el.tagName) return false;
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'BODY' || tag === 'HTML' || tag === 'SCRIPT' || tag === 'STYLE') {
+      return false;
+    }
+
+    const opts = options || {};
+    const sidebarRoot = opts.sidebarRoot || null;
+    const previewEl = opts.previewEl || null;
+    const viewport = opts.viewport || {};
+    const vw = Number(viewport.width) > 0 ? Number(viewport.width) : 1280;
+    const vh = Number(viewport.height) > 0 ? Number(viewport.height) : 800;
+
+    if (previewEl && (el === previewEl || containsElement(previewEl, el))) return false;
+    if (el.getAttribute('data-dhlp-preview') === 'true' || el.getAttribute('data-dhlp-control') === 'true') {
+      return false;
+    }
+    if (sidebarRoot && (el === sidebarRoot || containsElement(sidebarRoot, el) || containsElement(el, sidebarRoot))) {
+      return false;
+    }
+
+    const e2e = (el.getAttribute('data-e2e') || '').toLowerCase();
+    if (e2e.includes('modal-video-container') || e2e.includes('feed-active-video') || e2e.includes('feed-video')) {
+      return false;
+    }
+    if (safeQuery(el, 'video')) {
+      return false;
+    }
+
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    const ariaModal = (el.getAttribute('aria-modal') || '').toLowerCase();
+    const cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
+
+    if (
+      role === 'dialog' ||
+      ariaModal === 'true' ||
+      cls.includes('semi-portal') ||
+      cls.includes('semi-modal') ||
+      cls.includes('semi-image-preview') ||
+      cls.includes('lightbox') ||
+      cls.includes('image-preview') ||
+      e2e.includes('image-preview') ||
+      e2e.includes('photo-preview') ||
+      e2e.includes('picture-preview') ||
+      e2e.includes('preview-modal')
+    ) {
+      return true;
+    }
+
+    const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    if (rect && rect.width >= vw * 0.5 && rect.height >= vh * 0.5) {
+      if (typeof globalThis.getComputedStyle === 'function') {
+        const pos = globalThis.getComputedStyle(el).position;
+        if (pos === 'fixed' || pos === 'absolute') {
+          return true;
+        }
+      } else {
+        return true;
+      }
+    }
+
+    if (el.parentElement && el.parentElement.tagName && el.parentElement.tagName.toUpperCase() === 'BODY') {
+      if (safeQuery(el, '[role="dialog"], [aria-modal="true"]')) {
+        return true;
+      }
+      const imgs = safeQueryAll(el, 'img');
+      if (imgs.some((img) => !isLikelyAvatarOrIconImage(img))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Finds the primary high-resolution <img> inside newly opened lightbox roots/candidates.
+   */
+  function findLightboxHighResImg(rootsOrImgs, options) {
+    const opts = options || {};
+    const thumbSrc = opts.thumbSrc || '';
+    const sidebarRoot = opts.sidebarRoot || null;
+    const previewEl = opts.previewEl || null;
+    const existingImgs = opts.existingImgs || null;
+
+    const collected = new Set();
+    const list = Array.isArray(rootsOrImgs) ? rootsOrImgs : [];
+    for (const item of list) {
+      if (!item) continue;
+      if (item.tagName && item.tagName.toUpperCase() === 'IMG') {
+        collected.add(item);
+      } else if (typeof item.querySelectorAll === 'function') {
+        for (const img of safeQueryAll(item, 'img')) {
+          collected.add(img);
+        }
+      }
+    }
+
+    let bestImg = null;
+    let bestScore = -1;
+
+    for (const img of collected) {
+      if (sidebarRoot && containsElement(sidebarRoot, img)) continue;
+      if (previewEl && containsElement(previewEl, img)) continue;
+
+      const src = img.currentSrc || img.getAttribute?.('src') || '';
+      if (!src || src.startsWith('data:image/svg+xml')) continue;
+      if (typeof img.closest === 'function' && img.closest('a[href*="/user/"], [data-dhlp-preview="true"]')) {
+        continue;
+      }
+      const alt = (img.getAttribute?.('alt') || '').trim();
+      if (alt && /头像|avatar/i.test(alt)) continue;
+      if (existingImgs && existingImgs.has(img) && src === thumbSrc) continue;
+
+      const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
+      const natW = Number(img.naturalWidth) || 0;
+      const natH = Number(img.naturalHeight) || 0;
+      const rectW = rect ? rect.width : 0;
+      const rectH = rect ? rect.height : 0;
+
+      if (rect && rectW > 0 && rectH > 0 && rectW < 72 && rectH < 72 && natW < 100 && natH < 100) {
+        continue;
+      }
+
+      let score = 0;
+      if (src !== thumbSrc) score += 1000000;
+      if (existingImgs && !existingImgs.has(img)) score += 100000;
+      if (
+        typeof img.closest === 'function' &&
+        img.closest('[role="dialog"], [aria-modal="true"], .semi-portal, .semi-modal, [data-dhlp-hidden-lightbox="true"]')
+      ) {
+        score += 50000;
+      }
+      const area = Math.max(rectW * rectH, natW * natH);
+      score += Math.min(40000, Math.round(area / 100));
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestImg = img;
+      }
+    }
+
+    return bestImg;
+  }
+
+  /**
+   * Locates a close button inside a captured lightbox/modal container.
+   */
+  function findLightboxCloseButton(containerEl, viewport) {
+    if (!containerEl) return null;
+    const vw = Number(viewport?.width) > 0 ? Number(viewport.width) : 1280;
+
+    const explicitCandidates = safeQueryAll(
+      containerEl,
+      '[data-e2e*="close" i], [aria-label*="关闭" i], [aria-label*="close" i], .semi-modal-close, [class*="close" i]'
+    );
+    for (const el of explicitCandidates) {
+      if (el.tagName && el.tagName.toUpperCase() === 'IMG') continue;
+      const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (rect && (rect.width <= 0 || rect.height <= 0 || rect.width > 120 || rect.height > 120)) {
+        continue;
+      }
+      return el;
+    }
+
+    const cornerCandidates = safeQueryAll(containerEl, 'button, [role="button"], svg');
+    let bestTopRight = null;
+    let bestRight = -Infinity;
+    for (const el of cornerCandidates) {
+      const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (!rect || rect.width < 12 || rect.height < 12 || rect.width > 96 || rect.height > 96) {
+        continue;
+      }
+      const rightEdge = rect.right !== undefined ? rect.right : rect.left + rect.width;
+      if (rect.top <= 160 && rightEdge >= vw - 180 && rightEdge > bestRight) {
+        bestRight = rightEdge;
+        bestTopRight = el;
+      }
+    }
+    return bestTopRight;
+  }
+
+  /**
    * Computes a stable key representing the current video so we can detect video switches.
    */
   function computeVideoKey(videoRoot, doc) {
@@ -754,6 +940,9 @@
     isCommentTabActive,
     isLikelyAvatarOrIconImage,
     findCommentImageTarget,
+    isOverlayModalCandidate,
+    findLightboxHighResImg,
+    findLightboxCloseButton,
     computeVideoKey
   };
 });
