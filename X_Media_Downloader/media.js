@@ -1,6 +1,7 @@
 // MAIN、隔离环境及后台共用的纯媒体解析器，不读取账号凭据。
 (function (root) {
     'use strict';
+    const MAX_MEDIA_TASKS = 64;
 
     function mediaUrl(value, video = false) {
         if (typeof value !== 'string') return null;
@@ -51,18 +52,23 @@
         const items = fullList ?? legacy.entities?.media;
         if (!Array.isArray(items)) return null;
         const tasks = [];
-        let unresolved = 0;
+        let missingVideos = 0;
         items.forEach((item, i) => {
             let task = null;
             if (item?.type === 'photo') task = imageTask(item.media_url_https || item.media_url, i + 1);
             else if (item?.type === 'video' || item?.type === 'animated_gif') {
                 const url = bestVideo(item.video_info?.variants);
                 if (url) task = { url, ext: 'mp4', mediaType: item.type === 'animated_gif' ? 'gif' : 'video', index: i + 1 };
+                else missingVideos++;
             }
             if (task) tasks.push(task);
-            else unresolved++;
         });
-        return { tweetId, tasks, count: items.length, complete: Array.isArray(fullList) && unresolved === 0 };
+        const hasFullList = Array.isArray(fullList);
+        return {
+            tweetId, tasks, count: items.length,
+            complete: hasFullList && tasks.length === items.length,
+            missingVideos: hasFullList ? missingVideos : 0
+        };
     }
 
     function preferTweet(previous, next) {
@@ -97,12 +103,13 @@
     }
 
     function validateTasks(tasks) {
-        if (!Array.isArray(tasks) || !tasks.length || tasks.length > 16) return null;
+        if (!Array.isArray(tasks) || !tasks.length || tasks.length > MAX_MEDIA_TASKS) return null;
         const result = [];
         const seen = new Set();
         const indexes = new Set();
         for (const task of tasks) {
-            if (!task || !Number.isInteger(task.index) || task.index < 1 || task.index > 16 || indexes.has(task.index)) return null;
+            if (!task || !Number.isInteger(task.index) || task.index < 1 || task.index > MAX_MEDIA_TASKS
+                || indexes.has(task.index)) return null;
             const video = task.mediaType === 'video' || task.mediaType === 'gif';
             if (!video && task.mediaType !== 'img') return null;
             const clean = video
@@ -118,7 +125,7 @@
         return result;
     }
 
-    const api = { mediaUrl, imageTask, bestVideo, describeTweet, preferTweet, collectTweets, parsePayload, validateTasks };
+    const api = { MAX_MEDIA_TASKS, mediaUrl, imageTask, bestVideo, describeTweet, preferTweet, collectTweets, parsePayload, validateTasks };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.XDownloaderMedia = api;
 })(globalThis);

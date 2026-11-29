@@ -126,7 +126,7 @@ html.xmd-suppress-hovercard [data-testid="hoverCard"] {
     to { transform: rotate(360deg); }
 }
 
-#xmd-download-error {
+#xmd-download-notice {
     position: fixed;
     bottom: 24px;
     left: 50%;
@@ -140,4 +140,25 @@ html.xmd-suppress-hovercard [data-testid="hoverCard"] {
     font: 14px/1.5 system-ui, sans-serif;
     box-shadow: 0 4px 20px #0004;
     pointer-events: none;
+}
+
+#xmd-download-notice.xmd-download-choice {
+    background: #172b3a;
+    pointer-events: auto;
+}
+
+#xmd-download-notice button {
+    margin: 8px 8px 0 0;
+    padding: 4px 10px;
+    border: 1px solid #b8c9d8;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+#xmd-download-notice button:first-of-type {
+    background: #fff;
+    color: #172b3a;
 }

@@ -44,6 +44,17 @@ test('queues original image and MP4 directly with existing default filename toke
     assert.equal(app.downloads[1].saveAs, false);
 });
 
+test('queues 20 mixed attachments with the original attachment numbers', async () => {
+    const app = background({ filenamePattern: '{mediaType}_{index}' });
+    const photos = Array.from({ length: 19 }, (_, i) => ({
+        ...imageTask, index: i + 1, url: `https://pbs.twimg.com/media/photo-${i + 1}.jpg?name=orig`
+    }));
+    const result = await app.request([...photos, { ...videoTask, index: 20 }]);
+    assert.equal(result.ok, true);
+    assert.equal(result.queued, 20);
+    assert.deepEqual({ ...app.downloads.at(-1) }, { url: videoTask.url, filename: 'X/video_20.mp4', saveAs: false });
+});
+
 test('preserves custom folder, filename pattern and GIF type', async () => {
     const app = background({ folder: 'X/{username}', filenamePattern: '{tweetId}_{mediaType}_{index}' });
     await app.request([{ ...videoTask, mediaType: 'gif' }]);

@@ -62,33 +62,68 @@
         if (tweetId === "unknown_id") return;
 
         const likeTime = new Date().toISOString().replace(/[:.]/g, '-');
+        const metadata = { username, tweetId, tweetTime, likeTime };
 
         try {
-            const tasks = await XDownloaderClient.getTasks(article, tweetId);
-            if (!tasks?.length) return;
-            const result = await chrome.runtime.sendMessage({
-                action: 'downloadMedia', username, tweetId, tweetTime, likeTime, tasks
-            });
-            if (!result?.ok) throw new Error(result?.error || '无法启动下载，请重新加载扩展和页面后重试。');
-            console.log(`[XMD] ${result.queued} 个媒体已加入直连下载队列`);
+            const { tasks, missingVideos } = await XDownloaderClient.prepareDownload(article, tweetId);
+            if (missingVideos) {
+                showDownloadNotice(`已获取 ${tasks.length} 张原图，${missingVideos} 个视频缺少 MP4 直链。`,
+                    () => queueDownloads(metadata, tasks));
+            } else if (tasks.length) {
+                await queueDownloads(metadata, tasks);
+            }
         } catch (error) {
-            console.error('[XMD] 媒体下载失败:', error);
-            showDownloadError(error.message);
+            reportDownloadError(error);
         }
     }, true);
 
-    let downloadErrorTimer;
-    function showDownloadError(message) {
-        let toast = document.getElementById('xmd-download-error');
+    async function queueDownloads(metadata, tasks) {
+        const result = await chrome.runtime.sendMessage({ action: 'downloadMedia', ...metadata, tasks });
+        if (!result?.ok) throw new Error(result?.error || '无法启动下载，请重新加载扩展和页面后重试。');
+        console.log(`[XMD] ${result.queued} 个媒体已加入直连下载队列`);
+    }
+
+    function reportDownloadError(error) {
+        console.error('[XMD] 媒体下载失败:', error);
+        showDownloadNotice(`媒体下载失败：${error.message}`);
+    }
+
+    let downloadNoticeTimer;
+    function showDownloadNotice(message, savePhotos) {
+        let toast = document.getElementById('xmd-download-notice');
         if (!toast) {
             toast = document.createElement('div');
-            toast.id = 'xmd-download-error';
-            toast.setAttribute('role', 'alert');
+            toast.id = 'xmd-download-notice';
             document.body.appendChild(toast);
         }
-        toast.textContent = `媒体下载失败：${message}`;
-        clearTimeout(downloadErrorTimer);
-        downloadErrorTimer = setTimeout(() => toast.remove(), 8000);
+        const text = document.createElement('div');
+        text.setAttribute('role', 'alert');
+        text.textContent = message;
+        toast.replaceChildren(text);
+        toast.classList.toggle('xmd-download-choice', Boolean(savePhotos));
+        clearTimeout(downloadNoticeTimer);
+        if (!savePhotos) {
+            downloadNoticeTimer = setTimeout(() => toast.remove(), 8000);
+            return;
+        }
+
+        const saveButton = document.createElement('button');
+        saveButton.type = 'button';
+        saveButton.textContent = '仅保存图片';
+        saveButton.addEventListener('click', async event => {
+            if (!event.isTrusted) return;
+            toast.remove();
+            try {
+                await savePhotos();
+            } catch (error) {
+                reportDownloadError(error);
+            }
+        });
+        const closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.textContent = '关闭';
+        closeButton.addEventListener('click', () => toast.remove());
+        toast.append(saveButton, closeButton);
     }
 
     // ==========================================================
