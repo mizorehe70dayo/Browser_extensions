@@ -11,6 +11,7 @@
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
+    cleanShareLink: true,
     hoverDelayMs: 150,
     crossGraceMs: 500,
     outsideTriangleGraceMs: 80,
@@ -32,6 +33,9 @@
     const input = raw && typeof raw === 'object' ? raw : {};
     return {
       enabled: input.enabled === undefined ? DEFAULT_SETTINGS.enabled : Boolean(input.enabled),
+      cleanShareLink: input.cleanShareLink === undefined
+        ? DEFAULT_SETTINGS.cleanShareLink
+        : Boolean(input.cleanShareLink),
       hoverDelayMs: clampNumber(input.hoverDelayMs, 0, 1000, DEFAULT_SETTINGS.hoverDelayMs),
       crossGraceMs: clampNumber(input.crossGraceMs, 150, 3000, DEFAULT_SETTINGS.crossGraceMs),
       outsideTriangleGraceMs: clampNumber(

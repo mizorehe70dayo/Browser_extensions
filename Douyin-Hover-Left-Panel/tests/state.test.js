@@ -40,14 +40,17 @@ function createFakeTimers() {
 
 test('normalizeSettings applies defaults and clamps out-of-range values', () => {
   assert.deepEqual(normalizeSettings(), DEFAULT_SETTINGS);
+  assert.equal(normalizeSettings({ enabled: false }).cleanShareLink, true);
   const clamped = normalizeSettings({
     enabled: false,
+    cleanShareLink: false,
     hoverDelayMs: -50,
     crossGraceMs: 99999,
     panelWidthPx: 120,
     panelOpacity: 2.5
   });
   assert.equal(clamped.enabled, false);
+  assert.equal(clamped.cleanShareLink, false);
   assert.equal(clamped.hoverDelayMs, 0);
   assert.equal(clamped.crossGraceMs, 3000);
   assert.equal(clamped.panelWidthPx, 300);

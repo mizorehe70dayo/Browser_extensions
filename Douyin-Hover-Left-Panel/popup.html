@@ -13,8 +13,8 @@
         <h1 class="title">抖音悬停左侧窗</h1>
         <p class="subtitle">悬停评论 / AI / 头像，在左侧弹出原生面板</p>
       </div>
-      <label class="switch" title="启用或关闭插件">
-        <input type="checkbox" id="enabled">
+      <label class="switch" title="启用或关闭悬停左侧窗">
+        <input type="checkbox" id="enabled" aria-label="启用悬停左侧窗">
         <span class="slider"></span>
       </label>
     </header>
@@ -60,6 +60,17 @@
         </div>
         <label class="switch">
           <input type="checkbox" id="panelBackdropBlur">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="field field-row">
+        <div>
+          <label for="cleanShareLink" id="cleanShareLinkLabel">纯净分享链接</label>
+          <p class="hint" id="cleanShareLinkHint">开启后只复制短链，关闭后保留抖音原始分享文案</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="cleanShareLink" aria-labelledby="cleanShareLinkLabel" aria-describedby="cleanShareLinkHint" checked>
           <span class="slider"></span>
         </label>
       </div>

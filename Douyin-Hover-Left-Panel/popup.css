@@ -128,6 +128,11 @@ input[type="range"] {
   transition: transform 150ms ease;
 }
 
+.switch input:focus-visible + .slider {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 .switch input:checked + .slider {
   background: #fe2c55;
 }

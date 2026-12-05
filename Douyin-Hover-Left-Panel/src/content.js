@@ -46,6 +46,7 @@
 
   function applySettingsStyles(settings) {
     docEl.classList.toggle('dhlp-enabled', Boolean(settings.enabled));
+    docEl.toggleAttribute('data-dhlp-native-share', !settings.cleanShareLink);
     docEl.style.setProperty('--dhlp-panel-width', `${settings.panelWidthPx}px`);
     docEl.style.setProperty('--dhlp-panel-opacity', String(settings.panelOpacity));
     docEl.style.setProperty(

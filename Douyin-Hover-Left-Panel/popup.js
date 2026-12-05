@@ -15,6 +15,7 @@
     panelOpacity: document.getElementById('panelOpacity'),
     panelOpacityValue: document.getElementById('panelOpacityValue'),
     panelBackdropBlur: document.getElementById('panelBackdropBlur'),
+    cleanShareLink: document.getElementById('cleanShareLink'),
     resetBtn: document.getElementById('resetBtn'),
     statusText: document.getElementById('statusText')
   };
@@ -34,6 +35,7 @@
     els.panelOpacity.value = String(opacityPct);
     els.panelOpacityValue.textContent = `${opacityPct}%`;
     els.panelBackdropBlur.checked = currentSettings.panelBackdropBlur;
+    els.cleanShareLink.checked = currentSettings.cleanShareLink;
   }
 
   function save(partial) {
@@ -61,6 +63,9 @@
   );
   els.panelBackdropBlur.addEventListener('change', () =>
     save({ panelBackdropBlur: els.panelBackdropBlur.checked })
+  );
+  els.cleanShareLink.addEventListener('change', () =>
+    save({ cleanShareLink: els.cleanShareLink.checked })
   );
   els.resetBtn.addEventListener('click', () => {
     save({ ...DEFAULT_SETTINGS });

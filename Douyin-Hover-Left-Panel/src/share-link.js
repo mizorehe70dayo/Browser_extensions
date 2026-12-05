@@ -4,6 +4,11 @@
   const shareGuide = /复制(?:此|该)(?:链接|口令)|打开\s*(?:抖音|dou\s*音)[\s，,]*(?:搜索|(?:直接)?观看|看看)/i;
   const shortLink = /https:\/\/v\.douyin\.com\/[a-z0-9_-]+\/(?![\w/%-])/i;
 
+  // MAIN 环境通过共享 DOM 读取隔离环境同步的设置。
+  function shouldCleanShareLink() {
+    return !document.documentElement?.hasAttribute('data-dhlp-native-share');
+  }
+
   function cleanShareText(text) {
     if (typeof text !== 'string' || !shareGuide.test(text)) return text;
     return shortLink.exec(text)?.[0] ?? text;
@@ -13,7 +18,8 @@
   if (clipboard?.writeText) {
     const writeText = clipboard.writeText;
     clipboard.writeText = function (text) {
-      return arguments.length ? writeText.call(this, cleanShareText(text)) : writeText.call(this);
+      if (!arguments.length || !shouldCleanShareLink()) return writeText.apply(this, arguments);
+      return writeText.call(this, cleanShareText(text));
     };
   }
 
@@ -21,7 +27,7 @@
     const write = clipboard.write;
     clipboard.write = async function (items) {
       // Chromium 一次写入一个 ClipboardItem，分享文本在其 text/plain 表示中。
-      if (this !== clipboard || !Array.isArray(items) || items.length !== 1) {
+      if (!shouldCleanShareLink() || this !== clipboard || !Array.isArray(items) || items.length !== 1) {
         return write.apply(this, arguments);
       }
       const [item] = items;
@@ -37,7 +43,7 @@
         return write.call(this, items);
       }
       const link = cleanShareText(text);
-      if (link === text) return write.call(this, items);
+      if (link === text || !shouldCleanShareLink()) return write.call(this, items);
 
       const cleanItem = new ClipboardItem({ 'text/plain': new Blob([link], { type: 'text/plain' }) });
       return write.call(this, [cleanItem]);
@@ -46,6 +52,7 @@
 
   // 给当前事件的剪贴板数据装上拦截，再让网页的复制处理器照常执行。
   window.addEventListener('copy', (event) => {
+    if (!shouldCleanShareLink()) return;
     const data = event.clipboardData;
     if (!data) return;
 
