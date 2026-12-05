@@ -16,6 +16,15 @@
         "https://www.douyin.com/*",
         "https://douyin.com/*"
       ],
+      "js": ["src/share-link.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://douyin.com/*"
+      ],
       "css": [
         "src/styles.css"
       ],
