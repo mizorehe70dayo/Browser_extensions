@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "AI 对话重命名",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "description": "从 AI 对话开头生成简短标题，并填入站点的重命名窗口。",
+  "permissions": ["storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_title": "AI 对话重命名" },
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "content_scripts": [{
+    "matches": ["https://www.perplexity.ai/*", "https://perplexity.ai/*"],
+    "js": ["src/perplexity.js", "src/content.js"],
+    "css": ["src/content.css"],
+    "run_at": "document_idle"
+  }]
+}

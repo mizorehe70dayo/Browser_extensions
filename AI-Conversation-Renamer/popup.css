@@ -1,0 +1,83 @@
+:root {
+  /* Chrome sizes the toolbar popup from its content. */
+  width: 400px;
+  color-scheme: light dark;
+  --surface: #f8fafc;
+  --field: #fff;
+  --text: #172033;
+  --muted: #45546c;
+  --border: #7a889b;
+  --accent: #064f40;
+  --button-text: #fff;
+  --focus: #087c66;
+  --error: #a52323;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #101827;
+    --field: #192335;
+    --text: #f1f5f9;
+    --muted: #b8c4d4;
+    --border: #78879d;
+    --accent: #87e5cb;
+    --button-text: #103128;
+    --focus: #87e5cb;
+    --error: #ffb4ae;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 12px 20px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+h1 { margin: 0 0 6px; font-size: 22px; }
+p { margin: 0 0 14px; color: var(--muted); }
+form { display: grid; }
+label { margin: 10px 0 5px; font-weight: 600; }
+label:first-child { margin-top: 0; }
+small, label span { color: var(--muted); font-weight: normal; }
+small { margin-top: 4px; font-size: 12px; }
+input, select, button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+button[type="submit"] {
+  margin-top: 14px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--button-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.model-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+}
+#fetch-models {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--accent);
+}
+#fetch-models:enabled { cursor: pointer; }
+#model-picker {
+  width: 100%;
+  margin-top: 6px;
+}
+button:disabled { opacity: .6; cursor: default; }
+button:enabled:hover { filter: brightness(.9); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#status { min-height: 21px; margin: 8px 0 0; color: var(--accent); }
+#status[data-error] { color: var(--error); }

@@ -1,0 +1,59 @@
+.ai-conversation-rename-field {
+  position: relative;
+}
+
+.ai-conversation-rename-input {
+  padding-inline-end: max(36px, 2.25em) !important;
+}
+
+.ai-conversation-rename-generate {
+  position: absolute;
+  inset-inline-end: 2px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ai-conversation-rename-generate:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.ai-conversation-rename-generate:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.ai-conversation-rename-generate svg {
+  inline-size: 17px;
+  block-size: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ai-conversation-rename-generate[aria-busy="true"] {
+  cursor: wait;
+  opacity: .55;
+}
+
+.ai-conversation-rename-status {
+  margin: 0;
+  padding: 0 16px 12px;
+  font: 13px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.ai-conversation-rename-status:empty {
+  padding: 0;
+}
