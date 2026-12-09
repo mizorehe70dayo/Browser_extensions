@@ -1,18 +1,28 @@
 # AI Context Exporter · 对话记忆导出
 
-Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**、**豆包 `/thread/<分享ID>` 分享页**及 **DeepSeek `/share/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
+Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**、**豆包 `/thread/<分享ID>` 分享页**、**DeepSeek `/share/<分享ID>` 分享页**及 **Grok `/share/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
 
 ## 安装与使用
 
 1. 在 Chrome 打开 `chrome://extensions`，或在 Edge 打开 `edge://extensions`。
 2. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择 **`E:\Browser_extensions\AI-Context-Exporter`**（包含 `manifest.json` 的这一层）。无需 npm 安装或构建。
-3. 在 AgentMore、豆包或 DeepSeek 会话中选择需要迁移的消息，生成分享链接并打开。
+3. 在 AgentMore、豆包、DeepSeek 或 Grok 会话中选择需要迁移的消息，生成分享链接并打开。
 4. 点击浏览器扩展图标，开启「启用分享页导出」。页面右下角会出现「导出对话」。已打开的页面一般无需刷新；扩展更新后如无法连接，刷新一次。
 5. 点击右下角按钮，按需开启思考内容、工具记录，再点击「导出并下载」。默认直接保存 `.md` 文件到浏览器下载位置，无需选择格式。
 
 开关默认关闭，启用状态保留并应用于所有受支持页面；关闭后移除浮动界面。AgentMore 需要完整的 `/shareDetail/<agent_id>/<chat_id>?share_conversation_id=<24位ID>` 链接，其会话页面本身、群聊分享、通用聊天分享和缺少 `share_conversation_id` 的短链接暂不支持。豆包使用 `https://www.doubao.com/thread/<分享ID>` 链接。
 
-扩展当前版本为 **0.3.0**。更新后请在扩展管理页重新加载，并刷新分享页；首次升级新平台支持时，需允许对应站点的访问权限（豆包 `www.doubao.com`，DeepSeek `chat.deepseek.com`）。
+扩展当前版本为 **0.4.0**。更新后请在扩展管理页重新加载，并刷新分享页；首次升级新平台支持时，需允许对应站点的访问权限（豆包 `www.doubao.com`，DeepSeek `chat.deepseek.com`，Grok `grok.com`）。
+
+## Grok 的数据获取与字段处理
+
+Grok 平台代码独立位于 `src/providers/grok/`，支持 `https://grok.com/share/<分享ID>`，导出文件名前缀为 `grok_`。
+
+- 匿名 GET `/rest/app-chat/share_links/<分享ID>`，原样保留完整 `<分享ID>`（含 `bGVnYWN5_` 等前缀及 UUID），带 `Accept: application/json`，不读取 Cookie 或登录态。
+- 显式检查 `responses` 数组是否为空：个人版公开分享若已撤销，接口可能返回 HTTP `200` 且 `responses: []`，扩展会判定失效并停止导出；若返回 `401` / `403`，会提示可能为需登录的 Grok Business 团队空间链接或访问验证。
+- 当快照包含重新生成或编辑产生的多分支（`responseId` / `parentResponseId`）时，默认按最新叶子节点回溯主分支并在文件头注明被跳过分支数量；若存在父子环则停止导出。
+- 角色将 `human` / `user` 映射为用户、`ASSISTANT` / `grok` 映射为助手；未知角色保留原值。标题优先取 `conversation.title`，缺失时回退至首条用户消息前 20 字。
+- `thinkingTrace` 与 `steps` 归入思考块，跟随「包含思考内容」开关；`toolCalls`、`toolUsageCard`、`codeExecutionResults` 跟随「包含工具调用与结果」开关；`webSearchResults`、`citedWebSearchResults`、X 帖子引用与附件链接默认独立保留并去重。
 
 ## DeepSeek 的数据获取与字段处理
 
@@ -79,6 +89,10 @@ src/providers/deepseek/
   route.js                      /share/<分享ID> 路由识别
   request.js                    公开 share/content 接口与双层业务状态检查
   normalize.js                  消息树、fragments、工具与正文引用 → 统一会话结构
+src/providers/grok/
+  route.js                      /share/<分享ID> 路由识别（保留完整前缀与 UUID）
+  request.js                    公开 share_links 接口、空载荷及权限状态检查
+  normalize.js                  父子链主分支回溯、thinkingTrace/steps、搜索与附件引用 → 统一会话结构
 src/core/
   export.js                     通用 Markdown 格式化
   md5.js                        站点公开请求协议所需的本地 MD5 实现
@@ -94,7 +108,7 @@ AgentMore 接口：`GET https://agentmore.chatglm.cn/chatglm/agent-api/share/con
 
 已检查分享页公开前端的请求头生成逻辑：直接请求接口会返回 `40001`，需带 `X-Timestamp`、`X-Nonce`、`X-Sign` 等头。扩展在本地按相同协议生成签名，通过后台服务工作线程请求固定的分享接口；不监听全部网络、不需要打开开发者工具、不读取 Cookie 或登录 Token、不改写站点请求。
 
-- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*`、`https://www.doubao.com/*` 和 `https://chat.deepseek.com/*`，用于后台读取对应平台的公开分享数据。
+- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*`、`https://www.doubao.com/*`、`https://chat.deepseek.com/*` 和 `https://grok.com/*`，用于后台读取对应平台的公开分享数据。
 - `storage` 仅保存启用状态，不保存对话。
 - `scripting` 用于为安装前已打开的支持页面补注入浮动面板；`activeTab` 用于点击扩展时识别当前页面。
 - 来源数据只在内存中处理，通过 Blob 生成本地 Markdown 文件，不上传至任何其他 AI、服务器或统计服务。

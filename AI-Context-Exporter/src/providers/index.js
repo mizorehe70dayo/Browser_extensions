@@ -4,12 +4,15 @@ import { parseShareUrl as parseDoubaoUrl, fetchSharedConversation as fetchDoubao
 import { normalizeDoubao } from "./doubao/normalize.js";
 import { parseShareUrl as parseDeepSeekUrl, fetchSharedConversation as fetchDeepSeek } from "./deepseek/request.js";
 import { normalizeDeepSeek } from "./deepseek/normalize.js";
+import { parseShareUrl as parseGrokUrl, fetchSharedConversation as fetchGrok } from "./grok/request.js";
+import { normalizeGrok } from "./grok/normalize.js";
 
 // Add a provider here, with its own URL parser, request and normalization modules.
 export const providers = [
   { id: "agentmore", parseUrl: parseShareUrl, fetch: fetchSharedConversation, normalize: normalizeAgentMore },
   { id: "doubao", parseUrl: parseDoubaoUrl, fetch: fetchDoubao, normalize: normalizeDoubao },
-  { id: "deepseek", parseUrl: parseDeepSeekUrl, fetch: fetchDeepSeek, normalize: normalizeDeepSeek }
+  { id: "deepseek", parseUrl: parseDeepSeekUrl, fetch: fetchDeepSeek, normalize: normalizeDeepSeek },
+  { id: "grok", parseUrl: parseGrokUrl, fetch: fetchGrok, normalize: normalizeGrok }
 ];
 export function resolveProvider(url) {
   for (const provider of providers) {
