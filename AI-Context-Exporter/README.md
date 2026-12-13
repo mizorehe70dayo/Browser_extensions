@@ -1,18 +1,28 @@
 # AI Context Exporter · 对话记忆导出
 
-Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**、**豆包 `/thread/<分享ID>` 分享页**、**DeepSeek `/share/<分享ID>` 分享页**及 **Grok `/share/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
+Manifest V3 浏览器扩展，将 AI 分享页中的对话快照直接导出为 **Markdown（.md）**，交给其他 AI / 新对话窗口继续读取。当前支持 **智谱 AgentMore 的单聊 Agent 分享页**、**豆包 `/thread/<分享ID>` 分享页**、**DeepSeek `/share/<分享ID>` 分享页**、**Grok `/share/<分享ID>` 分享页**及 **Gemini `/share/<分享ID>` 分享页**，界面采用 shadcn 风格并跟随系统切换深浅主题。
 
 ## 安装与使用
 
 1. 在 Chrome 打开 `chrome://extensions`，或在 Edge 打开 `edge://extensions`。
 2. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择 **`E:\Browser_extensions\AI-Context-Exporter`**（包含 `manifest.json` 的这一层）。无需 npm 安装或构建。
-3. 在 AgentMore、豆包、DeepSeek 或 Grok 会话中选择需要迁移的消息，生成分享链接并打开。
+3. 在 AgentMore、豆包、DeepSeek、Grok 或 Gemini 会话中选择需要迁移的消息，生成分享链接并打开（`share.gemini.google` 短链会自动跳转到 `gemini.google.com/share/<分享ID>`）。
 4. 点击浏览器扩展图标，开启「启用分享页导出」。页面右下角会出现「导出对话」。已打开的页面一般无需刷新；扩展更新后如无法连接，刷新一次。
 5. 点击右下角按钮，按需开启思考内容、工具记录，再点击「导出并下载」。默认直接保存 `.md` 文件到浏览器下载位置，无需选择格式。
 
 开关默认关闭，启用状态保留并应用于所有受支持页面；关闭后移除浮动界面。AgentMore 需要完整的 `/shareDetail/<agent_id>/<chat_id>?share_conversation_id=<24位ID>` 链接，其会话页面本身、群聊分享、通用聊天分享和缺少 `share_conversation_id` 的短链接暂不支持。豆包使用 `https://www.doubao.com/thread/<分享ID>` 链接。
 
-扩展当前版本为 **0.4.0**。更新后请在扩展管理页重新加载，并刷新分享页；首次升级新平台支持时，需允许对应站点的访问权限（豆包 `www.doubao.com`，DeepSeek `chat.deepseek.com`，Grok `grok.com`）。
+扩展当前版本为 **0.5.0**。更新后请在扩展管理页重新加载，并刷新分享页；首次升级新平台支持时，需允许对应站点的访问权限（豆包 `www.doubao.com`，DeepSeek `chat.deepseek.com`，Grok `grok.com`，Gemini `gemini.google.com`）。
+
+## Gemini 的数据获取与字段处理
+
+Gemini 平台代码独立位于 `src/providers/gemini/`，支持 `https://gemini.google.com/share/<分享ID>` 及多账号路径 `https://gemini.google.com/u/<N>/share/<分享ID>`（`https://share.gemini.google/<短链>` 会自动重定向至前者），导出文件名前缀为 `Gemini_`。
+
+- 匿名 POST `https://gemini.google.com/_/BardChatUi/data/batchexecute?rpcids=ujx1Bf`（对应 `/BardFrontendService.GetSharedConversation`），请求体为 `f.req=[[["ujx1Bf","[null,\"<分享ID>\",[4]]",null,"generic"]]]`，不携带 Cookie 或登录态，不抓取不稳定且易丢失思考过程的页面 DOM。
+- 同时兼容普通 JSON 帧与 `rt=c` 长度前缀分块帧，核对返回的 `externalUrlId` 与当前链接一致；明确识别 gRPC 错误码（如 `5` 失效/已撤销、`7`/`16` 权限受限、`8` 限流）并停止导出。
+- 识别每轮的用户提示词、选中助手回复草稿（多草稿时仅导出选中版本并提示）、`[秒, 纳秒]` UTC 时间戳、分享生成时间、会话标题、Gem / Notebook 名称与资源 ID、界面模式标签（如「更深入的分析」）、模式类别、思考档位及内部模式标识；不根据哈希标识猜测具体模型版本。
+- 思考内容（包括原始思考文本与结构化思考步骤）跟随「包含思考内容」开关；思考步骤中记录的工具名称归入工具块并跟随「包含工具调用与结果」开关；用户与助手附件、引用来源默认独立保留并按 URL 去重。
+- **公开分享脱敏边界**：当对话中的某一轮调用了私有扩展或 MCP 工具（如 `@Notion MCP`、Google Workspace 等）时，Gemini 服务端会在公开分享快照中将对应轮次的助手回复正文置空。扩展会保留该轮记录并在文件头和消息详情中明确提示缺失原因，不凭空补造内容。暂不支持 `/share/d/<driveId>`（Google Drive 方式分享）。
 
 ## Grok 的数据获取与字段处理
 
@@ -93,6 +103,11 @@ src/providers/grok/
   route.js                      /share/<分享ID> 路由识别（保留完整前缀与 UUID）
   request.js                    公开 share_links 接口、空载荷及权限状态检查
   normalize.js                  父子链主分支回溯、thinkingTrace/steps、搜索与附件引用 → 统一会话结构
+src/providers/gemini/
+  route.js                      /share/<分享ID> 与 /u/<N>/share/<分享ID> 路由识别
+  request.js                    匿名 batchexecute（ujx1Bf）请求构造与 HTTP 状态检查
+  extract.js                    batchexecute 帧解析、gRPC 错误识别与分享 ID 校验
+  normalize.js                  轮次父子链、思考步骤、附件/引用与脱敏轮次说明 → 统一会话结构
 src/core/
   export.js                     通用 Markdown 格式化
   md5.js                        站点公开请求协议所需的本地 MD5 实现
@@ -108,7 +123,7 @@ AgentMore 接口：`GET https://agentmore.chatglm.cn/chatglm/agent-api/share/con
 
 已检查分享页公开前端的请求头生成逻辑：直接请求接口会返回 `40001`，需带 `X-Timestamp`、`X-Nonce`、`X-Sign` 等头。扩展在本地按相同协议生成签名，通过后台服务工作线程请求固定的分享接口；不监听全部网络、不需要打开开发者工具、不读取 Cookie 或登录 Token、不改写站点请求。
 
-- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*`、`https://www.doubao.com/*`、`https://chat.deepseek.com/*` 和 `https://grok.com/*`，用于后台读取对应平台的公开分享数据。
+- `host_permissions` 仅限 `https://agentmore.chatglm.cn/*`、`https://www.doubao.com/*`、`https://chat.deepseek.com/*`、`https://grok.com/*` 和 `https://gemini.google.com/*`，用于后台读取对应平台的公开分享数据。
 - `storage` 仅保存启用状态，不保存对话。
 - `scripting` 用于为安装前已打开的支持页面补注入浮动面板；`activeTab` 用于点击扩展时识别当前页面。
 - 来源数据只在内存中处理，通过 Blob 生成本地 Markdown 文件，不上传至任何其他 AI、服务器或统计服务。

@@ -12,7 +12,10 @@ function describe() {
   if (currentTab?.url?.startsWith("https://www.doubao.com/")) return "已启用。请打开豆包 /thread/<分享ID> 链接。";
   if (currentTab?.url?.startsWith("https://chat.deepseek.com/")) return "已启用。请打开 DeepSeek /share/<分享ID> 链接。";
   if (currentTab?.url?.startsWith("https://grok.com/")) return "已启用。请打开 Grok /share/<分享ID> 链接。";
-  return "已启用。请打开 AgentMore、豆包、DeepSeek 或 Grok 的分享链接。";
+  if (currentTab?.url?.startsWith("https://gemini.google.com/share/d/")) return "已启用。Google Drive 方式分享的 Gemini 链接暂不支持，请使用公开分享链接（/share/<分享ID>）。";
+  if (currentTab?.url?.startsWith("https://gemini.google.com/share/continue/")) return "已启用。当前为继续对话页，请打开原始 Gemini /share/<分享ID> 分享链接。";
+  if (currentTab?.url?.startsWith("https://gemini.google.com/")) return "已启用。请打开 Gemini /share/<分享ID> 链接（share.gemini.google 短链会自动跳转）。";
+  return "已启用。请打开 AgentMore、豆包、DeepSeek、Grok 或 Gemini 的分享链接。";
 }
 async function notifyTab() {
   if (!currentTab?.id || !isSupportedOrigin(currentTab.url)) return;
