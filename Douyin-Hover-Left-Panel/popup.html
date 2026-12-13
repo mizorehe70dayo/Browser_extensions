@@ -11,7 +11,7 @@
     <header class="header">
       <div>
         <h1 class="title">抖音悬停左侧窗</h1>
-        <p class="subtitle">悬停评论 / AI / 头像，在左侧弹出原生面板</p>
+        <p class="subtitle">悬停左侧窗、纯净短链与视频/图文原画下载</p>
       </div>
       <label class="switch" title="启用或关闭悬停左侧窗">
         <input type="checkbox" id="enabled" aria-label="启用悬停左侧窗">
@@ -20,6 +20,8 @@
     </header>
 
     <section class="card">
+      <div class="section-title">悬停左侧窗与分享</div>
+
       <div class="field">
         <div class="field-head">
           <label for="hoverDelayMs">悬停触发延迟</label>
@@ -76,6 +78,76 @@
       </div>
     </section>
 
+    <section class="card">
+      <div class="section-head">
+        <span class="section-title">视频与图文下载</span>
+        <button type="button" id="resetFabPosBtn" class="mini-btn" title="将页面上的悬浮下载按钮恢复到默认位置">重置按钮位置</button>
+      </div>
+
+      <div class="field field-row field-row--first">
+        <div>
+          <label for="downloadButtonEnabled" id="downloadButtonEnabledLabel">显示悬浮下载按钮</label>
+          <p class="hint" id="downloadButtonEnabledHint">按钮可自由拖动；视频下最高画质，图文整组存入独立文件夹</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="downloadButtonEnabled" aria-labelledby="downloadButtonEnabledLabel" aria-describedby="downloadButtonEnabledHint" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="field field-row">
+        <div>
+          <label for="downloadAutoLike" id="downloadAutoLikeLabel">下载后自动点赞</label>
+          <p class="hint" id="downloadAutoLikeHint">仅对未点赞作品触发点赞，已点赞不会取消</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="downloadAutoLike" aria-labelledby="downloadAutoLikeLabel" aria-describedby="downloadAutoLikeHint">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="field field-row">
+        <div>
+          <label for="downloadPreferH264" id="downloadPreferH264Label">视频优先 H.264 编码</label>
+          <p class="hint" id="downloadPreferH264Hint">同分辨率优先选 H.264 提高播放器兼容性；关闭则含 H.265</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="downloadPreferH264" aria-labelledby="downloadPreferH264Label" aria-describedby="downloadPreferH264Hint" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="downloadSubdir">保存子目录（相对浏览器默认下载目录）</label>
+        <input type="text" id="downloadSubdir" class="text-input" data-template-input="true" placeholder="Douyin（支持如 Douyin/{author}，留空存根目录）" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="videoFilenameTemplate">视频文件名模板</label>
+        <input type="text" id="videoFilenameTemplate" class="text-input" data-template-input="true" placeholder="{author}_{title}_{aweme_id}" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="galleryFolderTemplate">图文文件夹名模板</label>
+        <input type="text" id="galleryFolderTemplate" class="text-input" data-template-input="true" placeholder="{author}_{title}_{aweme_id}" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="galleryImageTemplate">图文内图片文件名模板</label>
+        <input type="text" id="galleryImageTemplate" class="text-input" data-template-input="true" placeholder="{index}" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <span class="field-label">可用命名字段（点击插入当前输入框）</span>
+        <div class="chip-group" id="tokenChips"></div>
+      </div>
+
+      <div class="preview-box">
+        <p class="preview-line" id="videoPathPreview">视频：Douyin/作者名_视频标题_741234567890.mp4</p>
+        <p class="preview-line" id="galleryPathPreview">图文：Douyin/作者名_图文标题_741234567890/01.jpg</p>
+      </div>
+    </section>
+
     <footer class="footer">
       <span class="status" id="statusText">已自动保存</span>
       <button type="button" id="resetBtn" class="reset-btn">恢复默认</button>
@@ -83,6 +155,7 @@
   </main>
 
   <script src="src/state.js"></script>
+  <script src="src/media.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

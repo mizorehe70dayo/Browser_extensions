@@ -18,7 +18,14 @@
     panelLeaveGraceMs: 200,
     panelWidthPx: 480,
     panelOpacity: 0.9,
-    panelBackdropBlur: true
+    panelBackdropBlur: true,
+    downloadButtonEnabled: true,
+    downloadAutoLike: false,
+    downloadPreferH264: true,
+    downloadSubdir: 'Douyin',
+    videoFilenameTemplate: '{author}_{title}_{aweme_id}',
+    galleryFolderTemplate: '{author}_{title}_{aweme_id}',
+    galleryImageTemplate: '{index}'
   });
 
   const VALID_TABS = new Set(['comment', 'ai', 'author', 'related']);
@@ -27,6 +34,35 @@
     const num = Number(value);
     if (!Number.isFinite(num)) return fallback;
     return Math.min(max, Math.max(min, num));
+  }
+
+  function normalizePathSetting(raw, fallback, allowEmpty) {
+    if (typeof raw !== 'string') return fallback;
+    const segments = raw
+      .replace(/\\/g, '/')
+      .split('/')
+      .map((seg) => seg.trim())
+      .filter((seg) => seg && seg !== '.' && seg !== '..')
+      .map((seg) =>
+        seg
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+          .trim()
+          .replace(/^[.\s]+|[.\s]+$/g, '')
+      )
+      .filter(Boolean);
+    const joined = segments.join('/').slice(0, 140);
+    if (!joined && !allowEmpty) return fallback;
+    return joined;
+  }
+
+  function normalizeTemplateSetting(raw, fallback) {
+    if (typeof raw !== 'string') return fallback;
+    const cleaned = raw
+      .replace(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, 160);
+    return cleaned || fallback;
   }
 
   function normalizeSettings(raw) {
@@ -55,7 +91,45 @@
       panelBackdropBlur:
         input.panelBackdropBlur === undefined
           ? DEFAULT_SETTINGS.panelBackdropBlur
-          : Boolean(input.panelBackdropBlur)
+          : Boolean(input.panelBackdropBlur),
+      downloadButtonEnabled:
+        input.downloadButtonEnabled === undefined
+          ? DEFAULT_SETTINGS.downloadButtonEnabled
+          : Boolean(input.downloadButtonEnabled),
+      downloadAutoLike:
+        input.downloadAutoLike === undefined
+          ? DEFAULT_SETTINGS.downloadAutoLike
+          : Boolean(input.downloadAutoLike),
+      downloadPreferH264:
+        input.downloadPreferH264 === undefined
+          ? DEFAULT_SETTINGS.downloadPreferH264
+          : Boolean(input.downloadPreferH264),
+      downloadSubdir:
+        input.downloadSubdir === undefined
+          ? DEFAULT_SETTINGS.downloadSubdir
+          : normalizePathSetting(input.downloadSubdir, DEFAULT_SETTINGS.downloadSubdir, true),
+      videoFilenameTemplate:
+        input.videoFilenameTemplate === undefined
+          ? DEFAULT_SETTINGS.videoFilenameTemplate
+          : normalizeTemplateSetting(
+              input.videoFilenameTemplate,
+              DEFAULT_SETTINGS.videoFilenameTemplate
+            ),
+      galleryFolderTemplate:
+        input.galleryFolderTemplate === undefined
+          ? DEFAULT_SETTINGS.galleryFolderTemplate
+          : normalizePathSetting(
+              input.galleryFolderTemplate,
+              DEFAULT_SETTINGS.galleryFolderTemplate,
+              false
+            ),
+      galleryImageTemplate:
+        input.galleryImageTemplate === undefined
+          ? DEFAULT_SETTINGS.galleryImageTemplate
+          : normalizeTemplateSetting(
+              input.galleryImageTemplate,
+              DEFAULT_SETTINGS.galleryImageTemplate
+            )
     };
   }
 

@@ -262,3 +262,149 @@ html.dhlp-enabled [data-dhlp-trigger] {
 html.dhlp-enabled [data-dhlp-trigger]:hover {
   transform: scale(1.04) !important;
 }
+
+@keyframes dhlpFabPulse {
+  0%, 100% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48), 0 0 0 0 rgba(254, 44, 85, 0.45);
+  }
+  50% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48), 0 0 0 7px rgba(254, 44, 85, 0);
+  }
+}
+
+/* Draggable floating native media download button */
+.dhlp-dl-fab {
+  position: fixed !important;
+  z-index: 2147483550 !important;
+  width: 48px !important;
+  height: 48px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: rgba(20, 22, 34, 0.9) !important;
+  color: #ffffff !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: grab !important;
+  user-select: none !important;
+  touch-action: none !important;
+  outline: none !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease !important;
+}
+
+.dhlp-dl-fab:hover {
+  transform: scale(1.06) !important;
+  border-color: rgba(254, 44, 85, 0.72) !important;
+  background: rgba(28, 30, 44, 0.96) !important;
+  box-shadow: 0 12px 32px rgba(254, 44, 85, 0.28), 0 8px 24px rgba(0, 0, 0, 0.52) !important;
+}
+
+.dhlp-dl-fab.is-dragging {
+  cursor: grabbing !important;
+  transform: scale(1.08) !important;
+  transition: none !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+}
+
+.dhlp-dl-fab.is-loading {
+  border-color: rgba(254, 44, 85, 0.85) !important;
+  animation: dhlpFabPulse 1.2s ease-in-out infinite !important;
+}
+
+.dhlp-dl-fab.is-done {
+  border-color: rgba(52, 211, 153, 0.85) !important;
+  color: #34d399 !important;
+}
+
+.dhlp-dl-fab.is-error {
+  border-color: rgba(254, 44, 85, 0.9) !important;
+  color: #fe2c55 !important;
+}
+
+.dhlp-dl-fab.is-hidden {
+  display: none !important;
+}
+
+.dhlp-dl-fab__icon {
+  width: 21px !important;
+  height: 21px !important;
+  display: block !important;
+  pointer-events: none !important;
+}
+
+.dhlp-dl-fab__badge {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: -8px !important;
+  transform: translateX(-50%) !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  background: rgba(254, 44, 85, 0.94) !important;
+  color: #ffffff !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: opacity 140ms ease, visibility 140ms ease !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+}
+
+.dhlp-dl-fab__badge.is-visible {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.dhlp-dl-fab.is-done .dhlp-dl-fab__badge {
+  background: rgba(16, 185, 129, 0.95) !important;
+}
+
+/* Floating toast for native download feedback */
+.dhlp-dl-toast {
+  position: fixed !important;
+  bottom: 28px !important;
+  left: 50% !important;
+  transform: translate(-50%, 10px) !important;
+  z-index: 2147483600 !important;
+  max-width: min(620px, calc(100vw - 32px)) !important;
+  padding: 8px 16px !important;
+  border-radius: 999px !important;
+  background: rgba(18, 20, 30, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f3f4f6 !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease !important;
+}
+
+.dhlp-dl-toast.is-visible {
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+
+.dhlp-dl-toast.is-success {
+  border-color: rgba(52, 211, 153, 0.58) !important;
+}
+
+.dhlp-dl-toast.is-error {
+  border-color: rgba(254, 44, 85, 0.7) !important;
+}

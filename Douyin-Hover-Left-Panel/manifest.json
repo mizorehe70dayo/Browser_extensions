@@ -1,11 +1,31 @@
 {
   "manifest_version": 3,
   "name": "抖音悬停左侧窗助手",
-  "version": "1.0.0",
-  "description": "鼠标悬停抖音视频右侧的评论、AI、作者头像按钮时，自动在画面左侧悬浮展示对应窗口（评论 / AI / TA的作品）。",
+  "version": "1.2.0",
+  "description": "鼠标悬停抖音视频右侧按钮时左侧悬浮展示对应窗口，支持纯净分享链接、悬浮可移动下载按钮（最高画质视频 / 图文按文件夹批量下载）及下载后自动点赞。",
   "permissions": [
-    "storage"
+    "storage",
+    "downloads",
+    "declarativeNetRequest"
   ],
+  "host_permissions": [
+    "https://www.douyin.com/*",
+    "https://douyin.com/*",
+    "https://*.douyinvod.com/*",
+    "https://*.douyinpic.com/*",
+    "https://*.bytecdn.cn/*",
+    "https://*.zjcdn.com/*",
+    "https://*.snssdk.com/*",
+    "https://*.ixigua.com/*",
+    "https://*.toutiaovod.com/*",
+    "https://*.ibytedtos.com/*",
+    "https://*.byteimg.com/*",
+    "https://*.amemv.com/*",
+    "https://*.bytedance.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
   "action": {
     "default_title": "抖音悬停左侧窗设置",
     "default_popup": "popup.html"
@@ -16,7 +36,11 @@
         "https://www.douyin.com/*",
         "https://douyin.com/*"
       ],
-      "js": ["src/share-link.js"],
+      "js": [
+        "src/media.js",
+        "src/page-media.js",
+        "src/share-link.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -31,7 +55,9 @@
       "js": [
         "src/state.js",
         "src/dom.js",
-        "src/content.js"
+        "src/media.js",
+        "src/content.js",
+        "src/downloader.js"
       ],
       "run_at": "document_idle"
     }
