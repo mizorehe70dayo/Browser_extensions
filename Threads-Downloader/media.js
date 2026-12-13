@@ -7,8 +7,14 @@
             const url = new URL(value);
             if (url.protocol !== 'https:') return null;
             if (!/(^|\.)(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(url.hostname)) return null;
-            // 只下载完整 MP4，不把 blob、DASH 清单或分片当作视频文件。
-            if (video && (!/\.mp4$/i.test(url.pathname) || ['bytestart', 'byteend', 'range'].some(key => url.searchParams.has(key)))) return null;
+            // 只下载完整 MP4，不把 blob、DASH 清单、封面图或分片当作视频文件；
+            // Meta 新版 CDN 视频链接（如 /o1/v/t2/f2/m86/AQ...）可能省略 .mp4 后缀，由后台校验 ftyp 文件头。
+            if (video) {
+                if (['bytestart', 'byteend', 'range'].some(key => url.searchParams.has(key))) return null;
+                if (url.pathname.length <= 1 || url.pathname.endsWith('/')) return null;
+                const extMatch = url.pathname.match(/\.([a-z0-9]{1,5})$/i);
+                if (extMatch && extMatch[1].toLowerCase() !== 'mp4') return null;
+            }
             return url.href;
         } catch {
             return null;
@@ -29,9 +35,10 @@
         let unresolvedImages = 0;
         const seen = new Set();
         items.forEach((item, index) => {
-            const isVideo = Number(item.media_type) === 2 || item.video_versions?.length > 0
+            const mediaType = typeof item.media_type === 'string' ? item.media_type.toUpperCase() : Number(item.media_type);
+            const isVideo = mediaType === 2 || mediaType === 'VIDEO' || item.video_versions?.length > 0
                 || !!item.video_url || !!item.video_dash_manifest;
-            const isImage = Number(item.media_type) === 1 || item.image_versions2?.candidates?.length > 0;
+            const isImage = mediaType === 1 || mediaType === 'IMAGE' || item.image_versions2?.candidates?.length > 0;
             const type = isVideo ? 'video' : 'image';
             const url = isVideo
                 ? bestCandidate(item.video_versions, true) || mediaUrl(item.video_url, true)
@@ -45,7 +52,8 @@
                 unresolvedImages++;
             }
         });
-        const missingCarousel = Number(post.media_type) === 8 && !post.carousel_media?.length;
+        const postMediaType = typeof post.media_type === 'string' ? post.media_type.toUpperCase() : Number(post.media_type);
+        const missingCarousel = (postMediaType === 8 || postMediaType === 'CAROUSEL_ALBUM') && !post.carousel_media?.length;
         const incompleteCarousel = Number(post.carousel_media_count) > (post.carousel_media?.length || 0);
         return {
             code: post.code,
@@ -66,7 +74,7 @@
             if (!value || typeof value !== 'object' || visited.has(value)) continue;
             visited.add(value);
             if (typeof value.code === 'string' && /^[\w-]+$/.test(value.code)
-                && ('media_type' in value || 'video_versions' in value || 'carousel_media' in value)) {
+                && ('media_type' in value || 'video_versions' in value || 'carousel_media' in value || 'image_versions2' in value)) {
                 const post = describePost(value);
                 const previous = posts.get(post.code);
                 if (!previous || (!previous.complete && post.complete) || (previous.complete === post.complete && post.media.length > previous.media.length)) posts.set(post.code, post);
@@ -92,6 +100,6 @@
     }
 
     const api = { mediaUrl, describePost, collectPosts, parsePayload };
+    root.ThreadsDownloaderMedia = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
-    else root.ThreadsDownloaderMedia = api;
 })(globalThis);

@@ -20,6 +20,31 @@ test('video uses the highest resolution rendition and never its thumbnail', () =
     assert.deepEqual(post.media, [{ type: 'video', url: cdn + 'large.mp4', index: 1 }]);
 });
 
+test('video accepts extensionless Meta CDN URLs while still rejecting manifests and images', () => {
+    const extensionless = cdn + 'o1/v/t2/f2/m86/AQN9xExampleToken123';
+    const post = parser.describePost({
+        code: 'target',
+        media_type: 2,
+        video_versions: [{ url: extensionless, width: 1080, height: 1920 }],
+        image_versions2: { candidates: [{ url: cdn + 'cover.jpg' }] }
+    });
+    assert.equal(post.complete, true);
+    assert.deepEqual(post.media, [{ type: 'video', url: extensionless, index: 1 }]);
+    assert.equal(parser.mediaUrl(cdn, true), null);
+    assert.equal(parser.mediaUrl(cdn + 'o1/v/t2/', true), null);
+});
+
+test('collectPosts parses image_versions2-only fragments and string media_type values', () => {
+    const posts = parser.collectPosts({
+        items: [
+            { code: 'imgOnly', image_versions2: { candidates: [{ url: cdn + 'only.jpg', width: 1080, height: 1080 }] } },
+            { code: 'strVid', media_type: 'VIDEO', video_versions: [{ url: cdn + 'str.mp4', width: 720, height: 1280 }] }
+        ]
+    });
+    assert.equal(posts.find(p => p.code === 'imgOnly').media[0].url, cdn + 'only.jpg');
+    assert.equal(posts.find(p => p.code === 'strVid').media[0].type, 'video');
+});
+
 test('unloaded/blob-only/DASH-only video fails instead of falling back to cover', () => {
     for (const versions of [null, [], [{ url: 'blob:https://www.threads.com/id' }], [{ url: cdn + 'clip.mpd' }], [{ url: cdn + 'cover.jpg' }]]) {
         const post = parser.describePost({ code: 'target', ...video(versions) });

@@ -2,7 +2,7 @@
     'use strict';
     const parser = globalThis.ThreadsDownloaderMedia;
     const inFlight = new Set();
-    console.log('[Threads Downloader] 媒体下载助手已启用 v1.2');
+    console.log('[Threads Downloader] 媒体下载助手已启用 v1.3');
 
     function formatDateTime(date) {
         if (Number.isNaN(date.getTime())) return '00000000000000';
@@ -34,18 +34,18 @@
     function requestPagePost(code) {
         return new Promise(resolve => {
             const requestId = crypto.randomUUID();
-            const finish = post => {
+            const finish = (responded, post) => {
                 clearTimeout(timeout);
                 window.removeEventListener('message', onMessage);
-                resolve(post);
+                resolve({ responded, post });
             };
             const onMessage = event => {
                 if (event.source !== window || event.origin !== location.origin || event.data?.source !== 'threads-downloader-page'
                     || event.data.type !== 'resolved-media' || event.data.requestId !== requestId) return;
                 const post = event.data.post;
-                finish(post?.code === code ? post : null);
+                finish(true, post?.code === code ? post : null);
             };
-            const timeout = setTimeout(() => finish(null), 2000);
+            const timeout = setTimeout(() => finish(false, null), 2000);
             window.addEventListener('message', onMessage);
             window.postMessage({ source: 'threads-downloader-content', type: 'resolve-media', requestId, code }, location.origin);
         });
@@ -54,14 +54,17 @@
     async function resolvePost(code) {
         let post = embeddedPost(code);
         if (post?.complete) return post;
+        let bridgeResponded = false;
         // 给刚返回的 GraphQL 响应少量解析时间，不触发播放或新的点赞请求。
         for (let attempt = 0; attempt < 3; attempt++) {
-            const cached = await requestPagePost(code);
-            if (cached?.complete) return cached;
-            post = cached || post;
+            const reply = await requestPagePost(code);
+            if (reply.responded) bridgeResponded = true;
+            if (reply.post?.complete) return reply.post;
+            post = reply.post || post;
             if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 400));
         }
         if (post?.unresolvedVideos) throw new Error('未取得完整视频链接，已停止下载，未将封面保存为视频。');
+        if (!bridgeResponded) throw new Error('页面媒体监听未响应，请刷新 Threads 页面后重试。');
         throw new Error('未取得完整帖子媒体数据，请刷新 Threads 页面后重试。');
     }
 
@@ -95,32 +98,98 @@
         }
     }
 
-    window.addEventListener('click', event => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const button = target.closest('button, [role="button"]') || target.closest('svg');
-        if (!button) return;
-        const svg = button.tagName.toLowerCase() === 'svg' ? button : button.querySelector('svg');
-        const label = [button.getAttribute('aria-label'), button.getAttribute('title'), svg?.getAttribute('aria-label'),
-            svg?.getAttribute('title'), svg?.querySelector('title')?.textContent].filter(Boolean).join(' ').toLowerCase();
-        if (!/赞|讚|喜欢|喜歡|\blike\b/.test(label) || /取消|收回|unlike/.test(label) || button.getAttribute('aria-pressed') === 'true') return;
+    const LIKE_PATTERN = /赞|讚|喜欢|喜歡|喜爱|喜愛|心动|心動|いいね|좋아요|\blike\b/;
+    const EXCLUDE_LIKE_PATTERN = /取消|收回|不再|移除|撤销|撤銷|unlike|已赞|已讚|已喜欢|已喜歡|已心动|已心動|取り消|취소|查看|显示|顯示|列表|明细|明細|\bview\b|\bshow\b|\blikes\b/;
 
+    function isPostWrapper(element) {
+        return Boolean(element && (element.querySelector('time') || element.querySelector('a[href*="/post/"]')));
+    }
+
+    function extractLabel(element) {
+        if (!element) return '';
+        const parts = [];
+        const add = value => {
+            const text = typeof value === 'string' ? value.trim() : '';
+            if (text) parts.push(text);
+        };
+        const collectFrom = node => {
+            add(node.getAttribute?.('aria-label'));
+            add(node.getAttribute?.('title'));
+            const labelledBy = node.getAttribute?.('aria-labelledby');
+            if (labelledBy) {
+                for (const id of labelledBy.split(/\s+/)) {
+                    const ref = id && document.getElementById(id);
+                    if (ref) add(ref.textContent);
+                }
+            }
+            if (node.tagName?.toLowerCase() === 'svg') {
+                for (const titleEl of node.querySelectorAll('title')) add(titleEl.textContent);
+            }
+        };
+        collectFrom(element);
+        for (const child of element.querySelectorAll('svg, [aria-label], [title], [aria-labelledby]')) {
+            collectFrom(child);
+        }
+        return parts.join(' ').toLowerCase();
+    }
+
+    function findLikeButton(event) {
+        const rawTarget = event.target;
+        const target = rawTarget instanceof Element ? rawTarget : rawTarget?.parentElement;
+        if (!target) return null;
+        const candidates = [
+            target.closest('svg'),
+            target.closest('button, [role="button"]'),
+            target.closest('[aria-label], [title]')
+        ].filter((el, index, list) => el && list.indexOf(el) === index && !isPostWrapper(el));
+
+        for (const candidate of candidates) {
+            const label = extractLabel(candidate);
+            if (!label) continue;
+            if (EXCLUDE_LIKE_PATTERN.test(label) || candidate.getAttribute('aria-pressed') === 'true') return null;
+            if (LIKE_PATTERN.test(label)) {
+                const wrapper = candidate.closest('button, [role="button"]');
+                if (wrapper && !isPostWrapper(wrapper)) {
+                    if (wrapper.getAttribute('aria-pressed') === 'true') return null;
+                    if (EXCLUDE_LIKE_PATTERN.test(extractLabel(wrapper))) return null;
+                    return wrapper;
+                }
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    function resolvePostTarget(button) {
         let container = button;
         while (container && container !== document.body) {
             if (container.querySelector('time') && container.querySelector('a[href*="/post/"]')) break;
             container = container.parentElement;
         }
-        if (!container || container === document.body) {
-            reportError('未找到当前帖子的容器。');
+        const hasContainer = Boolean(container && container !== document.body);
+        const time = hasContainer ? container.querySelector('time') : document.querySelector('time');
+        const timeLink = time?.closest('a[href*="/post/"]');
+        const pathMatch = location.pathname.match(/\/@([^/]+)\/post\/([\w-]+)/);
+        const match = timeLink?.getAttribute('href')?.match(/\/@([^/]+)\/post\/([\w-]+)/)
+            || pathMatch
+            || (hasContainer ? container.querySelector('a[href*="/post/"]')?.getAttribute('href')?.match(/\/@([^/]+)\/post\/([\w-]+)/) : null);
+        if (!match) return { hasContainer, target: null };
+        return {
+            hasContainer,
+            target: { author: match[1], code: match[2], postTime: time?.getAttribute('datetime') || '' }
+        };
+    }
+
+    window.addEventListener('click', event => {
+        const button = findLikeButton(event);
+        if (!button) return;
+
+        const { hasContainer, target } = resolvePostTarget(button);
+        if (!target) {
+            reportError(hasContainer ? '无法确定当前帖子的链接。' : '未找到当前帖子的容器。');
             return;
         }
-        const time = container?.querySelector('time');
-        const link = time?.closest('a[href*="/post/"]') || container?.querySelector('a[href*="/post/"]');
-        const match = link?.getAttribute('href')?.match(/\/@([^/]+)\/post\/([\w-]+)/);
-        if (!match) {
-            reportError('无法确定当前帖子的链接。');
-            return;
-        }
-        void downloadPost(match[2], match[1], time?.getAttribute('datetime'), new Date());
+        console.log('[Threads Downloader] 识别到点赞，准备提取帖子:', target.code);
+        void downloadPost(target.code, target.author, target.postTime, new Date());
     }, true);
 })();

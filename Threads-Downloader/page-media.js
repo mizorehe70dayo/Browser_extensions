@@ -2,6 +2,7 @@
 (function () {
     'use strict';
     const parser = globalThis.ThreadsDownloaderMedia;
+    if (!parser) return;
     const cache = new Map();
     const parsedScripts = new WeakSet();
 
@@ -12,7 +13,7 @@
             cache.delete(post.code);
             cache.set(post.code, post);
         }
-        while (cache.size > 200) cache.delete(cache.keys().next().value);
+        while (cache.size > 500) cache.delete(cache.keys().next().value);
     }
 
     function scanScripts() {
@@ -26,7 +27,8 @@
     function isPostRequest(input) {
         try {
             const url = new URL(typeof input === 'string' ? input : input.url || input, location.href);
-            return url.origin === location.origin && /\/graphql\b|\/api\//.test(url.pathname);
+            const sameSite = url.origin === location.origin || /(^|\.)(threads\.com|threads\.net)$/.test(url.hostname);
+            return sameSite && /\/(graphql|api|ajax)\b/.test(url.pathname);
         } catch { return false; }
     }
 
@@ -61,6 +63,10 @@
         }
         return originalSend.apply(this, args);
     };
+
+    if (document.readyState !== 'loading') scanScripts();
+    document.addEventListener?.('DOMContentLoaded', scanScripts, { once: true });
+    window.addEventListener('load', scanScripts, { once: true });
 
     window.addEventListener('message', event => {
         const request = event.data;

@@ -10,11 +10,21 @@ const video = code => ({ code, media_type: 2, video_versions: [{ url: 'https://s
 function pageBridge() {
     const scripts = [];
     const responses = [];
+    const docListeners = {};
+    const winListeners = {};
     let messageHandler, pendingFetch;
     const pageWindow = {
         fetch() { pendingFetch = Promise.resolve(new Response(JSON.stringify({ data: { post: video('fetched') } }))); return pendingFetch; },
-        addEventListener(type, handler) { if (type === 'message') messageHandler = handler; },
+        addEventListener(type, handler) {
+            if (type === 'message') messageHandler = handler;
+            (winListeners[type] ||= []).push(handler);
+        },
         postMessage(message) { responses.push(message); }
+    };
+    const pageDocument = {
+        readyState: 'loading',
+        querySelectorAll: () => scripts,
+        addEventListener(type, handler) { (docListeners[type] ||= []).push(handler); }
     };
     class XHR {
         open(method, url) { this.url = url; }
@@ -23,14 +33,18 @@ function pageBridge() {
     }
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../page-media.js'), 'utf8'), {
         globalThis: { ThreadsDownloaderMedia: parser }, window: pageWindow,
-        location: { origin, href: origin + '/' }, document: { querySelectorAll: () => scripts }, XMLHttpRequest: XHR, URL
+        location: { origin, href: origin + '/' }, document: pageDocument, XMLHttpRequest: XHR, URL
     });
     function request(code, extra = {}) {
         responses.length = 0;
         messageHandler({ source: pageWindow, origin, data: { source: 'threads-downloader-content', type: 'resolve-media', requestId: 'test', code }, ...extra });
         return responses[0]?.post;
     }
-    return { scripts, pageWindow, XHR, request, pendingFetch: () => pendingFetch };
+    return {
+        scripts, pageWindow, pageDocument, XHR, request,
+        fireDomReady: () => { pageDocument.readyState = 'interactive'; (docListeners.DOMContentLoaded || []).forEach(fn => fn()); },
+        pendingFetch: () => pendingFetch
+    };
 }
 
 test('bridge reads initial hydration JSON and matches only the requested post', () => {
@@ -64,6 +78,18 @@ test('bridge captures XHR JSON and text payloads used by SPA navigation', () => 
         xhr.onLoad();
         assert.equal(app.request(responseType).media[0].type, 'video');
     }
+});
+
+test('bridge scans SSR scripts on DOMContentLoaded before Meta removes them and captures /ajax/ routes', async () => {
+    const app = pageBridge();
+    app.scripts.push({ textContent: JSON.stringify({ items: [video('hydrated')] }) });
+    app.fireDomReady();
+    app.scripts.length = 0;
+    assert.equal(app.request('hydrated').media[0].url, 'https://scontent.cdninstagram.com/hydrated.mp4');
+
+    await app.pageWindow.fetch('/ajax/bulk-route-definitions/');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(app.request('fetched').media[0].type, 'video');
 });
 
 test('bridge ignores third-party network data and does not downgrade complete records', async () => {

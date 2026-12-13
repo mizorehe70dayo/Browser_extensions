@@ -30,22 +30,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "download") {
         console.log("后台收到下载请求:", request.filename);
 
-        Promise.resolve().then(async () => {
-            const url = ThreadsDownloaderMedia.mediaUrl(request.url, request.mediaType === 'video');
-            if (!url) throw new Error('无效的媒体链接');
-            if (request.mediaType === 'video') await verifyVideo(url);
-            // 校验完成后重新请求整个文件，不将上面的 Range 响应保存为视频。
-            return chrome.downloads.download({
-                url,
-                filename: "Threads/" + request.filename,
-                saveAs: false
-            });
-        }).then(downloadId => {
-            sendResponse({ ok: true, downloadId });
-        }).catch(err => {
-            console.error("下载出错:", err);
-            sendResponse({ ok: false, error: err.message });
-        });
+        (async () => {
+            try {
+                const url = ThreadsDownloaderMedia.mediaUrl(request.url, request.mediaType === 'video');
+                if (!url) throw new Error('无效的媒体链接');
+                if (request.mediaType === 'video') await verifyVideo(url);
+                // 校验完成后重新请求整个文件，不将上面的 Range 响应保存为视频。
+                const downloadId = await chrome.downloads.download({
+                    url,
+                    filename: "Threads/" + request.filename,
+                    saveAs: false
+                });
+                sendResponse({ ok: true, downloadId });
+            } catch (err) {
+                console.error("下载出错:", err);
+                sendResponse({ ok: false, error: err.message });
+            }
+        })();
         return true;
     }
 });
