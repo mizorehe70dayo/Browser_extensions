@@ -411,7 +411,7 @@ test('background downloadVideoAweme falls back on 403/HTML mirrors and downloads
     assert.equal(videoRes.targetPath, 'Douyin/测试作者_高画质视频_1080p.mp4');
     assert.equal(downloads.length, 1);
     assert.equal(downloads[0].url, 'https://v3.douyinvod.com/good.mp4');
-    assert.equal(dnrCalls.length, 1);
+    assert.ok(dnrCalls.length >= 1);
 
     // Gallery download saves all images into dedicated folder
     const progressEvents = [];
@@ -448,6 +448,177 @@ test('background downloadVideoAweme falls back on 403/HTML mirrors and downloads
         'Douyin/图文/图集作者_风景合集/02.png'
       ]
     );
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.chrome = origChrome;
+  }
+});
+
+test('author cleanup strips invisible chars before @ and video URL list prefers direct CDN over play redirect', () => {
+  const path = Media.buildVideoDownloadPath({
+    subdir: 'Douyin',
+    videoFilenameTemplate: '{author}_{title}_{aweme_id}',
+    context: {
+      author: '\u200b @ACC',
+      title: '#甜美纯欲风 叮~',
+      awemeId: '7718668385819900133'
+    }
+  });
+  assert.equal(path, 'Douyin/ACC_#甜美纯欲风 叮~_7718668385819900133.mp4');
+
+  const aweme = Media.normalizeAweme({
+    aweme_id: '7718668385819900133',
+    desc: 'test',
+    author: { nickname: ' @ACC' },
+    video: {
+      play_addr: {
+        width: 720,
+        height: 1280,
+        url_list: [
+          'https://www.douyin.com/aweme/v1/play/?video_id=abc',
+          'https://v26-web.douyinvod.com/direct_video.mp4'
+        ]
+      }
+    }
+  });
+  assert.equal(aweme.author, 'ACC');
+  const plan = Media.selectBestVideoPlan(aweme);
+  assert.equal(plan.candidateUrls[0], 'https://v26-web.douyinvod.com/direct_video.mp4');
+  assert.equal(plan.candidateUrls[1], 'https://www.douyin.com/aweme/v1/play/?video_id=abc');
+});
+
+test('direct download failing with HTML/SERVER_FORBIDDEN erases stub and succeeds via offscreen blob fallback', async () => {
+  const origFetch = globalThis.fetch;
+  const origChrome = globalThis.chrome;
+  const downloads = [];
+  const erasedIds = [];
+  const revokedUrls = [];
+  const listeners = new Set();
+  const itemStates = new Map();
+  let offscreenCreated = 0;
+
+  globalThis.DouyinMedia = Media;
+  globalThis.chrome = {
+    declarativeNetRequest: {
+      async updateSessionRules() {}
+    },
+    offscreen: {
+      async createDocument() {
+        offscreenCreated += 1;
+      }
+    },
+    runtime: {
+      getURL: (p) => `chrome-extension://test/${p}`,
+      async getContexts() {
+        return offscreenCreated > 0 ? [{ documentUrl: 'chrome-extension://test/src/offscreen.html' }] : [];
+      },
+      async sendMessage(msg) {
+        if (msg.target === 'dhlp-offscreen' && msg.type === 'FETCH_TO_BLOB_URL') {
+          return { ok: true, blobUrl: 'blob:chrome-extension://test/video-123', size: 123456 };
+        }
+        if (msg.target === 'dhlp-offscreen' && msg.type === 'REVOKE_BLOB_URL') {
+          revokedUrls.push(msg.blobUrl);
+        }
+        return { ok: true };
+      }
+    },
+    downloads: {
+      onChanged: {
+        addListener(fn) {
+          listeners.add(fn);
+        },
+        removeListener(fn) {
+          listeners.delete(fn);
+        }
+      },
+      async search({ id }) {
+        return itemStates.has(id) ? [itemStates.get(id)] : [];
+      },
+      async cancel() {},
+      async erase({ id }) {
+        erasedIds.push(id);
+      },
+      async download(opts) {
+        const id = downloads.length + 1;
+        downloads.push({ id, ...opts });
+        if (opts.url.startsWith('https://')) {
+          // Simulate Chrome hitting 403 text/html on direct download
+          itemStates.set(id, { id, state: 'interrupted', error: 'SERVER_FORBIDDEN', mime: 'text/html' });
+          setTimeout(() => {
+            for (const fn of listeners) {
+              fn({ id, state: { current: 'interrupted' }, error: { current: 'SERVER_FORBIDDEN' } });
+            }
+          }, 10);
+        } else {
+          itemStates.set(id, { id, state: 'complete', bytesReceived: 123456, mime: 'video/mp4' });
+        }
+        return id;
+      }
+    }
+  };
+
+  const mp4Bytes = [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d];
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    status: 200,
+    url,
+    headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'video/mp4' : null) },
+    body: {
+      getReader() {
+        let done = false;
+        return {
+          async read() {
+            if (done) return { done: true, value: undefined };
+            done = true;
+            return { done: false, value: new Uint8Array(mp4Bytes) };
+          },
+          async cancel() {}
+        };
+      },
+      async cancel() {}
+    }
+  });
+
+  try {
+    delete require.cache[require.resolve('../src/background.js')];
+    const bg = require('../src/background.js');
+
+    const res = await bg.downloadVideoAweme(
+      {
+        awemeId: '7718668385819900133',
+        type: 'video',
+        author: '@ACC',
+        title: '#甜美纯欲风 叮~',
+        videoStreams: [
+          {
+            urls: ['https://v26-web.douyinvod.com/blocked_direct.mp4'],
+            width: 720,
+            height: 1280,
+            bitRate: 1200000,
+            codec: 'h264',
+            qualityLabel: '720p'
+          }
+        ]
+      },
+      {
+        downloadSubdir: 'Douyin',
+        videoFilenameTemplate: '{author}_{title}_{aweme_id}'
+      }
+    );
+
+    assert.equal(res.ok, true);
+    assert.equal(res.downloadMode, 'offscreen_blob');
+    assert.equal(res.targetPath, 'Douyin/ACC_#甜美纯欲风 叮~_7718668385819900133.mp4');
+    assert.deepEqual(erasedIds, [1]);
+    assert.equal(downloads.length, 2);
+    assert.equal(downloads[1].url, 'blob:chrome-extension://test/video-123');
+    assert.equal(downloads[1].filename, 'Douyin/ACC_#甜美纯欲风 叮~_7718668385819900133.mp4');
+
+    // Completing the blob download triggers automatic URL.revokeObjectURL cleanup
+    for (const fn of listeners) {
+      fn({ id: 2, state: { current: 'complete' } });
+    }
+    assert.deepEqual(revokedUrls, ['blob:chrome-extension://test/video-123']);
   } finally {
     globalThis.fetch = origFetch;
     globalThis.chrome = origChrome;

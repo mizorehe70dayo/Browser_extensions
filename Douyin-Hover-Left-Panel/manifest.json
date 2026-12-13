@@ -6,22 +6,11 @@
   "permissions": [
     "storage",
     "downloads",
-    "declarativeNetRequest"
+    "declarativeNetRequest",
+    "offscreen"
   ],
   "host_permissions": [
-    "https://www.douyin.com/*",
-    "https://douyin.com/*",
-    "https://*.douyinvod.com/*",
-    "https://*.douyinpic.com/*",
-    "https://*.bytecdn.cn/*",
-    "https://*.zjcdn.com/*",
-    "https://*.snssdk.com/*",
-    "https://*.ixigua.com/*",
-    "https://*.toutiaovod.com/*",
-    "https://*.ibytedtos.com/*",
-    "https://*.byteimg.com/*",
-    "https://*.amemv.com/*",
-    "https://*.bytedance.com/*"
+    "https://*/*"
   ],
   "background": {
     "service_worker": "src/background.js"

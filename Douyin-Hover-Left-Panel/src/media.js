@@ -110,6 +110,20 @@
     return /\/playwm\b|[?&]watermark=1\b/i.test(String(url || ''));
   }
 
+  const INVISIBLE_FORMAT_RE = /[\u200b-\u200f\u202a-\u202e\ufeff]/g;
+
+  function cleanAuthorName(raw) {
+    return String(raw || '')
+      .replace(INVISIBLE_FORMAT_RE, '')
+      .trim()
+      .replace(/^[@＠]+/, '')
+      .trim();
+  }
+
+  function isPlayRedirectUrl(url) {
+    return /douyin\.com\/aweme\/v\d+\/play\b/i.test(String(url || ''));
+  }
+
   function sortVideoUrlList(urls) {
     const clean = dedupeUrls(urls);
     const noWm = clean.filter((u) => !isWatermarkUrl(u));
@@ -117,7 +131,11 @@
     const upgraded = wm
       .map((u) => u.replace(/\/playwm\b/i, '/play'))
       .filter((u) => !noWm.includes(u));
-    return [...noWm, ...upgraded, ...wm];
+    const ordered = [...noWm, ...upgraded, ...wm];
+    // Prefer direct CDN URLs over douyin.com/aweme/v1/play/ redirect endpoints
+    const directCdn = ordered.filter((u) => !isPlayRedirectUrl(u));
+    const playRedirects = ordered.filter((u) => isPlayRedirectUrl(u));
+    return [...directCdn, ...playRedirects];
   }
 
   function detectImageExtension(url) {
@@ -288,11 +306,9 @@
     }
 
     const isGallery = images.length > 0 && (raw.aweme_type === 68 || raw.aweme_type === 2 || videoStreams.length === 0 || images.length >= 1);
-    const author = String(
+    const author = cleanAuthorName(
       raw.author?.nickname || raw.author?.unique_id || raw.authorInfo?.nickname || ''
-    )
-      .trim()
-      .replace(/^@+/, '');
+    );
     const title = String(raw.desc || raw.item_title || raw.caption || '').trim();
     const createTime = Number(raw.create_time || raw.createTime) || 0;
 
@@ -452,7 +468,7 @@
     const ctx = context && typeof context === 'object' ? context : {};
     const { date, time } = formatDateObject(ctx.now);
     const pubDate = formatCreateTime(ctx.createTime, ctx.now);
-    const author = sanitizePathSegment(String(ctx.author || '').replace(/^@+/, ''), 40, false) || '未知作者';
+    const author = sanitizePathSegment(cleanAuthorName(ctx.author), 40, false) || '未知作者';
     const title = sanitizePathSegment(ctx.title, 64, false) || '无标题';
     const awemeId = sanitizePathSegment(ctx.awemeId, 32, false) || '0';
     const typeLabel = ctx.type === 'gallery' ? '图文' : '视频';
